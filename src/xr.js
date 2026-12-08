@@ -169,11 +169,11 @@ export async function setupXR(renderer, scene, ctx) {
   msg.visible = false;
   monitor.add(msg);
   let msgUntil = 0;
-  function say(text, sec = 4) {
-    const g = msgCv.getContext('2d');
+  function say(text, sec = 4, tone = '') {   // tone 'red': MR warnings (bone, controller not seen)
+    const g = msgCv.getContext('2d'), red = tone === 'red';
     g.clearRect(0, 0, 1024, 160);
-    g.fillStyle = 'rgba(80,52,8,0.95)'; g.beginPath(); g.roundRect(0, 0, 1024, 160, 24); g.fill();
-    g.fillStyle = '#ffe2a8'; g.font = 'bold 32px sans-serif'; g.textBaseline = 'alphabetic';
+    g.fillStyle = red ? 'rgba(120,20,20,0.96)' : 'rgba(80,52,8,0.95)'; g.beginPath(); g.roundRect(0, 0, 1024, 160, 24); g.fill();
+    g.fillStyle = red ? '#ffd6d6' : '#ffe2a8'; g.font = 'bold 32px sans-serif'; g.textBaseline = 'alphabetic';
     let line = '', y = 50;
     for (const w of text.split(' ')) {
       const t = line ? `${line} ${w}` : w;
@@ -427,7 +427,7 @@ export async function setupXR(renderer, scene, ctx) {
       const h = panelHovers.get(e) || null;
       if (h !== e.p.hover) { e.p.hover = h; e.redraw(); }
     }
-    if (!heldNeedle && needle.state === 'skin') needle.relax(dt);   // let go: the bend springs back
+    if (!heldNeedle && !mr && needle.state === 'skin') needle.relax(dt);   // let go: the bend springs back (MR: the rod holds the hub)
     if (msg.visible && performance.now() > msgUntil) msg.visible = false;
   }
 

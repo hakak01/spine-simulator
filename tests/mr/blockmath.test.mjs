@@ -110,3 +110,69 @@ ok(!c.pass, 'sticker check: 4 mm -> FAIL (recalibrate)');
   ok(near(g.centre, f.centre, 1e-12) && g.naturalSide === f.naturalSide, 'anchor: block rebuilt from the anchor frame is the same');
 }
 ok(near(M.aboveTop(f, [0.1, 0.93, 0.05]), 0.03, 1e-12) && dot(sub(f.p3, f.p1), f.foot) > 0, 'height above the block top');
+
+// ---------- the rod drives the needle (session 3) ----------
+// entry point: the box body from above has its back (skin) at y = 0.85 over the foramen column
+const tilted = (d) => { const n = Math.hypot(...d); return d.map((x) => x / n); };
+{
+  const dir = tilted([0.2, -1, 0.1]);                              // rod pointing down, a little oblique
+  const E0 = [0.1, 0.85 + 0.05 * 0.0, target[2] + 0.0];             // skin point straight over the foramen column
+  const tip = [E0[0] + dir[0] * 0.02, E0[1] + dir[1] * 0.02, E0[2] + dir[2] * 0.02];   // 20 mm along the rod, inside
+  const e = M.entryPoint(inBody, tip, dir);
+  ok(e && near(e.insideMM, 20, 0.6), `entry: tip 20 mm inside -> found ${e && e.insideMM.toFixed(2)} mm back along the rod (sloping back, ±0.5 mm)`);
+  ok(M.entryPoint(inBody, [0.1, 0.95, target[2]], dir) === null, 'entry: tip in the air -> no entry');
+  ok(M.entryPoint(inBody, tip, dir, 10) === null, 'entry: surface further back than the search limit -> none');
+  ok(near(M.realDepthMM(e.point, dir, tip), 20, 0.6), 'real depth: tip 20 mm past the entry along the track');
+  ok(near(M.realDepthMM(e.point, dir, e.point), 0, 1e-9) && M.realDepthMM(e.point, dir, [e.point[0] - dir[0] * 0.004, e.point[1] - dir[1] * 0.004, e.point[2] - dir[2] * 0.004]) < -3.99,
+    'real depth: at the entry 0, 4 mm back outside -4');
+}
+
+// rodStep: the needle's next step
+const step = (real, need, bone = false, L = 89) => M.rodStep({ realMM: real, needleMM: need, lengthMM: L, boneContact: bone });
+{
+  let r = step(10, 0);
+  ok(r.action === 'move' && near(r.moveMM, 10) && !r.warn, 'step: real tip 10 mm in, needle at 0 -> push 10 mm');
+  r = step(10.3, 10);
+  ok(r.action === 'hold', 'step: 0.3 mm difference is hand tremor (dead band 0.5 mm) -> hold');
+  r = step(10.7, 10);
+  ok(r.action === 'move' && near(r.moveMM, 0.7), 'step: 0.7 mm difference -> follow');
+  r = step(8, 10);
+  ok(r.action === 'move' && near(r.moveMM, -2), 'step: real tip pulled back -> the needle is withdrawn');
+  r = step(-3, 1);
+  ok(r.action === 'move' && near(r.moveMM, -1), 'step: tip back at the skin (up to 5 mm out) -> needle goes to depth 0, stays placed');
+  r = step(-0.1, 0.2);
+  ok(r.action === 'move' && near(r.moveMM, -0.2), 'step: depth 0 is reached exactly (half step at the limit)');
+  r = step(-5.5, 0);
+  ok(r.action === 'leave', 'step: real tip more than 5 mm back out of the skin -> the needle leaves the skin');
+  r = step(-4.9, 0);
+  ok(r.action === 'hold', 'step: 4.9 mm out -> still in the skin (hold)');
+  // bone: the virtual needle stopped at 40 mm
+  r = step(41, 40, true);
+  ok(r.action === 'hold' && !r.warn && near(r.overshootMM, 1), 'bone: 1 mm pushed past the stop -> hold, no message yet');
+  r = step(43.5, 40, true);
+  ok(r.action === 'hold' && r.warn && near(r.overshootMM, 3.5), 'bone: 3.5 mm past the stop -> "Pushing through bone - pull back"');
+  r = step(39.2, 40, true);
+  ok(r.action === 'move' && near(r.moveMM, -0.8) && !r.warn, 'bone: real depth back under the needle depth -> the needle follows the rod again');
+  r = step(55, 40, false);
+  ok(r.action === 'move' && near(r.moveMM, 15), 'no bone: the needle follows the real depth');
+  // fully in
+  r = step(95, 88.9, false);
+  ok(r.full && r.action === 'hold', 'fully in: real depth over the needle length -> "Needle fully in", the needle holds');
+  r = step(95, 80, false);
+  ok(r.full && r.action === 'move' && near(r.moveMM, 9), 'fully in: the needle goes in as far as its length (89 mm), no further');
+  r = step(120, 127, false, 127);
+  ok(!r.full, '5-inch needle: 120 mm is not fully in');
+}
+
+// the rod tip resting on the foam (block top y = 0.9, 40 x 30 cm, centre at x = 0, z = 0)
+{
+  let r = M.restOnFoam(f, [0.05, 0.9, 0.02]);
+  ok(r.on && near(r.hMM, 0, 1e-9), 'rest: tip on the block top -> resting');
+  r = M.restOnFoam(f, [0.05, 0.9025, 0.02]);
+  ok(r.on && near(r.hMM, 2.5, 1e-9), 'rest: 2.5 mm above the foam -> resting');
+  r = M.restOnFoam(f, [0.05, 0.9045, 0.02]);
+  ok(!r.on && near(r.hMM, 4.5, 1e-9), 'rest: 4.5 mm above the foam -> not resting');
+  r = M.restOnFoam(f, [0.05, 0.896, 0.02]);
+  ok(!r.on, 'rest: more than 3 mm below the top (pushed in) -> not resting');
+  ok(!M.restOnFoam(f, [0.5, 0.9, 0.0]).on && M.restOnFoam(f, [0.21, 0.9, 0.0]).on, 'rest: only over the block (outline + 2 cm)');
+}

@@ -2,7 +2,8 @@
 // Metres. Room = WebXR local-floor (y up). Points and directions are [x, y, z] arrays.
 // Sim world = the simulator's own frame: patient prone, head toward -X, back (posterior) up = +Y, patient's left = +Z.
 // Placement P = { R (3x3 row-major), t }: room point = R · sim point + t (the simRoot group in three.js).
-// Session 3 adds here: depth and overshoot, needle-leaves-skin.
+// Session 3 adds at the end: needle entry point, real depth, the needle's step toward the real depth (bone stop,
+// overshoot, leaves the skin, fully in), rod tip resting on the foam.
 import * as C from './config.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -164,4 +165,58 @@ export function skinMatch(frame, P, p, skinY0, liftMM, inBody, target) {
 export function stickerCheck(frame, p) {
   const mm = dist(p, frame.p1) * 1000;
   return { mm, pass: mm <= C.STICKER_CHECK_PASS_MM };
+}
+
+// ---------- the rod drives the needle (session 3, SPEC.md feature 4) ----------
+// Used in sim world (metres, arrays) by src/mr/rodneedle.js; here only numbers, so Node can test them.
+
+/**
+ * Where the rod crosses the skin: search back from the tip along -dir until the point is out of the body, then refine.
+ * inBody([x, y, z]) -> boolean. Returns { point, insideMM (tip distance inside the skin, along the rod) } or null
+ * (tip not in the body, or no surface within maxMM).
+ */
+export function entryPoint(inBody, tip, dir, maxMM = C.ENTRY_SCAN_MAX_MM) {
+  if (!inBody(tip)) return null;
+  const at = (s) => [tip[0] - dir[0] * s, tip[1] - dir[1] * s, tip[2] - dir[2] * s];
+  const step = 0.0005;
+  let lo = 0, hi = null;                                         // lo: inside, hi: outside (distance back from the tip, m)
+  for (let s = step; s <= maxMM / 1000; s += step) { if (inBody(at(s))) lo = s; else { hi = s; break; } }
+  if (hi === null) return null;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (inBody(at(m))) lo = m; else hi = m; }
+  return { point: at(lo), insideMM: lo * 1000 };
+}
+
+/** How far the real tip is past the entry point E along the track direction dir (mm; negative = back outside). */
+export const realDepthMM = (E, dir, tip) => dot(sub(tip, E), dir) * 1000;
+
+/**
+ * The virtual needle's next step. s = { realMM (real tip past the entry, along the track), needleMM (virtual depth),
+ * lengthMM (needle length), boneContact (the virtual needle is stopped by bone) }.
+ * Returns { action: 'leave' | 'move' | 'hold', moveMM (+ push, - pull, for 'move'), overshootMM (real - needle depth, signed),
+ *   warn (pushing through bone: stopped by bone and overshoot over the limit), full (real depth over the needle length) }.
+ *  - leave: the real tip is more than LEAVE_SKIN_MM back out of the skin.
+ *  - the needle follows the real depth (0 .. needle length) when it differs by more than the dead band (hand tremor);
+ *    at a limit (skin, fully in) a half step is enough.
+ *  - stopped by bone and the real tip deeper: hold (pushing through). Real tip back above the needle tip: the needle follows.
+ */
+export function rodStep(s) {
+  const real = s.realMM, need = s.needleMM, L = s.lengthMM;
+  const out = { action: 'hold', moveMM: 0, overshootMM: real - need, warn: false, full: real > L + 0.5 };
+  if (real < -C.LEAVE_SKIN_MM) { out.action = 'leave'; return out; }
+  const want = Math.max(0, Math.min(real, L)), delta = want - need;
+  if (s.boneContact && delta > 0) { out.warn = real - need > C.OVERSHOOT_WARN_MM; return out; }
+  const dead = want <= 0 || want >= L ? 0.13 : C.ROD_DEPTH_DEADBAND_MM;
+  if (Math.abs(delta) > dead) { out.action = 'move'; out.moveMM = delta; }
+  return out;
+}
+
+/**
+ * Is the rod tip resting on the foam? tip = room point. Within REST_ON_FOAM_MM of the block top, over the block
+ * (outline + REST_MARGIN_M). Returns { on, hMM (height above the block top, mm) }.
+ */
+export function restOnFoam(frame, tip) {
+  const d = sub(tip, frame.centre), h = dot(d, frame.n) * 1000;
+  const u = dot(d, frame.foot), v = dot(d, frame.far), m = C.REST_MARGIN_M;
+  const over = Math.abs(u) <= frame.lengthM / 2 + m && Math.abs(v) <= frame.widthM / 2 + m;
+  return { on: over && Math.abs(h) <= C.REST_ON_FOAM_MM, hMM: h };
 }

@@ -52,10 +52,13 @@ rods on the same Quest. Copied files keep their logic; only imports change.
   tip check, rod length past the controller.
 - `src/mr/blockmath.js` — pure maths (no three.js): block frame from 3
   stickers, patient placement and shift, skin match, sticker check (session 2);
-  depth and overshoot, needle-leaves-skin rule (session 3).
+  entry point, real depth, the needle's step (dead band, bone stop, overshoot, leaves the skin, fully in), rod tip
+  resting on the foam (session 3).
 - `src/mr/block.js` — the block in the headset (session 2): sticker touches,
   stand side, shift, skin match, sticker 1 check, Quest anchor, block outline,
   moves `simRoot`. Used by `mr.js` (BLOCK + PATIENT page of the MR panel).
+- `src/mr/rodneedle.js` — the rod drives the needle (session 3): filtered pose, skin entry, depth, bone stop, leaves the
+  skin, skin marker, lost controller, text of the NEEDLE page.
 - `src/mr/mr.js` — the MR mode: enter / exit, room objects hidden, patient
   view, screen placement, controller roles, help card, MR panel in the
   headset, the MR tab on the page, rod calibration and tip check.
@@ -216,32 +219,45 @@ CANCEL on the other controller stops it), like the rod calibration.
 - All MR settings in localStorage `spine-mr-settings-v1`, Export / Import JSON
   (done in session 1).
 
-## 8. Feature 4: The rod drives the needle (MR only) — session 3
+## 8. Feature 4: The rod drives the needle (MR only) — session 3 (done)
 
-- No tray and no grip: the needle is always on the rod. Tip = calibrated rod
-  tip, direction = calibrated axis. Smooth this input with PoseFilter (never
-  smooth calibration samples).
-- Feed the existing hand logic in `src/xr.js` and `src/needle.js`. Do not
-  change the needle-rules maths. Skin entry when the real tip crosses the
-  virtual skin. Depth = how far the real tip is past the entry point along the
-  track. Under 15 mm the rod re-aims the needle; deeper, the needle rules apply
-  (lean limit, shaft bend, bevel drift, Needle bend slider). The real rod is
-  straight; drift and bend live only in the virtual needle and show on fluoro.
-- Right-stick advance is off in MR.
-- Bone: keep the bone stop. overshoot = real depth − needle depth. On bone
-  contact: one buzz + tick. If overshoot > 3 mm: red message "Pushing through
-  bone - pull back", buzz at most every 0.5 s. When the real depth comes back
-  under the needle depth, the needle follows the rod again.
-- Real depth more than the needle length: "Needle fully in" and hold.
-- The needle leaves the skin when the real tip is more than 5 mm back above
-  the foam top.
-- Skin marker: if the rod tip rests on the foam (within 3 mm, not entered) when
-  a SHOT is taken, show the rod tip on the image like the marker pen's metal
-  tip (reuse the pen code).
-- Needle controller not tracked (no pose, or `emulatedPosition`): freeze the
-  needle and show "Controller not seen - look at your hands".
-- Debug toggle: real depth, needle depth, overshoot, tracking state,
-  rod-tip-to-foam distance.
+Code: `src/mr/rodneedle.js` (every frame, from `mr.update`); the decisions are plain numbers in `blockmath.js`
+(`entryPoint`, `realDepthMM`, `rodStep`, `restOnFoam`; Node tests). Constants in `config.js`.
+
+- No tray and no grip: the needle is always on the rod. Tip = calibrated rod tip, direction = calibrated axis, both from
+  the One Euro filtered grip pose (`settings.filter`; SMOOTHING on the NEEDLE page). Calibration and touches always use
+  the raw pose. Needs a calibrated tip AND direction, a placed block, and no calibration or touch running; else the
+  NEEDLE page says what is missing and no needle is made.
+- Right-stick advance is off in MR (the hub still turns with stick left/right, also before the needle enters).
+- **Entry**: the needle enters when the real tip is at least 1 mm (`ENTRY_MIN_MM`) inside the virtual skin. The entry
+  point is where the rod line crosses the skin (searched back along the rod from the tip). Out of the skin there is no
+  needle (state `none`), nothing on the C-arm image, and nothing drawn.
+- **Hand logic of `src/xr.js` `holdNeedle`, reused**: the virtual hub is one needle length behind the real tip on the rod;
+  `needle.aim(entry - hub)` is called when that direction changed by more than 0.05°. Under 15 mm it re-aims the whole
+  needle; deeper, the needle rules of `docs/needle-rules.md` hold the shaft (lean limit, bend, bevel drift, Needle bend
+  slider, "Deep tissue is holding the needle" message and buzz). The real rod is straight; drift and bend live only in the
+  virtual needle and show on fluoro. No spring-back in MR (`needle.relax` is not called: the rod holds the hub).
+- **Depth**: real depth = how far the real tip is past the entry point along the track (`needle.inDir`). The needle follows
+  it with `needle.advance()` when the two differ by more than 0.5 mm (hand tremor dead band; half a step at the skin and
+  at "fully in"). `needle.js` is not changed.
+- **Bone**: `needle.advance` stops at bone (one buzz + tick). While stopped, overshoot = real depth − needle depth. Over 3 mm:
+  red message "Pushing through bone - pull back" on the C-arm screen strip and on the NEEDLE page, buzz at most every
+  0.5 s. When the real depth comes back under the needle depth, the needle follows the rod again.
+- Real depth more than the needle length: "Needle fully in", the needle holds at its length.
+- **Leaves the skin** when the real tip is more than 5 mm (`LEAVE_SKIN_MM`) back out of the skin, measured along the track
+  from the virtual skin entry point (after MATCH SKIN that is the foam top). Up to 5 mm out the needle stays placed at
+  depth 0. A new entry is a new skin puncture.
+- The needle is removed (and said so) when the patient moves on the block (shift, stand side, skin match, other root or
+  side), when a calibration or touch starts, when the needle hand changes, and at the start and end of an MR session.
+- **Skin marker**: when the rod tip rests on the foam (within 3 mm of the block top, over the block + 2 cm, no needle in the
+  skin), the pen's metal tip is put there (`pen.setPose(..., 'rest')`), so the next SHOT (or live fluoro) shows it. The pen
+  model itself is never drawn in MR.
+- The virtual needle is drawn only in GHOST and SOLID view (in HIDDEN view the real rod is the only thing you see).
+- Controller not tracked (no pose, or `emulatedPosition`) for 0.2 s: the needle freezes and the red message "Controller not
+  seen - look at your hands" shows (repeated every 1.5 s). The filter restarts when the controller is seen again.
+- **NEEDLE page** of the MR panel (third page button): live needle state, depth, notch, lean, bone warning, skin marker
+  state. Buttons: DEBUG (real depth, needle depth, overshoot, tracking, rod tip to foam top; `settings.showDebug`),
+  SMOOTHING on / off, REMOVE NEEDLE.
 
 ## 9. Settings (`spine-mr-settings-v1`)
 
@@ -258,6 +274,7 @@ CANCEL on the other controller stops it), like the rod calibration.
            check: { has, mm, pass, date } },    // last "Check: touch sticker 1"
   shiftMM: [towardHead, towardPatientLeft],
   skin: { has, liftMM, root, side, date },     // Match skin here: patient up (+) / down (-) from the default
+  showDebug: false,                            // NEEDLE page: real depth, needle depth, overshoot, tracking
 }
 ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
         axisErrDeg, twistDeg, offAxisMM, date, source: 'own' | 'knee app' }
@@ -270,8 +287,8 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
   length), `blockmath` (copied anchor + Sampler checks, block frame from 3
   points and its warnings, stand side, patient placement (rigid, true size,
   foramen under the centre, skin on the top), shift and its limit, skin match
-  and its limit, sticker check; session 3 adds depth and overshoot,
-  needle-leaves-skin).
+  and its limit, sticker check; session 3 adds the entry point, real depth, the needle step rules and the foam rest
+  check).
 - Browser: the page still loads in phone mode and VR mode with no console
   errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
   (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
@@ -289,7 +306,7 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
 
 1. SPEC.md, PROGRESS.md, copy the files, Features 1 and 2.
 2. Feature 3 (done).
-3. Feature 4.
+3. Feature 4 (done).
 4. Fixes after the user's headset test.
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on

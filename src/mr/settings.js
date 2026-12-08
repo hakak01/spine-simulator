@@ -20,7 +20,7 @@ export function defaults() {
     version: 1,
     needleHand: 'right',                    // the controller with the rod: 'right' | 'left'
     patientView: 'hidden',                  // 'hidden' | 'ghost' | 'solid'
-    filter: { ...FILTER_DEFAULT },          // One Euro smoothing of the needle controller (session 3)
+    filter: { ...FILTER_DEFAULT },          // One Euro smoothing of the needle controller (the needle only, never the calibration)
     rods: { right: rodDefaults(), left: rodDefaults() },
     // session 2: the block (room positions of the 3 stickers at calibration, m) and the patient on it
     standSide: 'left',                      // I stand on the patient's 'left' | 'right' side
@@ -28,6 +28,7 @@ export function defaults() {
     block: blockDefaults(),
     shiftMM: [0, 0],                        // patient shift on the block: [toward the head, toward the patient's left]
     skin: { has: false, liftMM: 0, root: '', side: '', date: '' },   // "Match skin here": patient moved up (+) / down (-)
+    showDebug: false,                       // session 3: NEEDLE page shows real depth, needle depth, overshoot, tracking
   };
 }
 

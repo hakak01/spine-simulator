@@ -3,9 +3,10 @@
 - When building any needle (injections or blocks), follow `docs/needle-rules.md`.
 - Mixed reality (MR) mode for TFESI (Quest 3 passthrough): plan in `SPEC.md`, status in `PROGRESS.md`.
   - `src/mr/` holds all MR code. `config.js` = every MR constant. `settings.js` = localStorage `spine-mr-settings-v1`.
-    `mr.js` = the MR mode (session, panel with RODS / BLOCK + PATIENT pages, page tab, rod calibration).
+    `mr.js` = the MR mode (session, panel with RODS / BLOCK + PATIENT / NEEDLE pages, page tab, rod calibration).
     `block.js` = the block (sticker touches, stand side, shift, skin match, Quest anchor, outline; moves `simRoot`).
-    `rodmath.js`, `blockmath.js` = pure maths, no three.js, with Node tests.
+    `rodneedle.js` = the real rod drives the needle (smoothed pose, skin entry, depth, bone stop, leave skin, skin marker).
+    `rodmath.js`, `blockmath.js` = pure maths, no three.js, with Node tests (`blockmath.js` also has the needle step rules).
   - `simRoot` (made in `src/main.js`) holds the patient, needle, pen and C-arm model: sim world -> room. Identity
     except in MR with a placed block. Sim code (needle, tissue, C-arm, DRR) stays in sim world.
   - Copied from hakak01/Kn33-arthos, logic unchanged (only imports): `calibmath.js`, `regmath.js`, `oneeuro.js`,

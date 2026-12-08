@@ -49,7 +49,7 @@ export const TIP_CHECK_MIN_SWING_DEG = 10;               // rock at least this m
 export const TIP_CHECK_MAX_SHIFT_MM = 3;                 // more than this: recalibrate
 export const ROD_MARKER_RADIUS_M = 0.003;                // sphere on the calibrated tip
 
-// ---------- needle input smoothing (One Euro, Kn33-arthos defaults; used from session 3) ----------
+// ---------- needle input smoothing (One Euro, Kn33-arthos defaults; used for the needle only, never for calibration) ----------
 export const FILTER_DEFAULT = { on: true, minCutoffHz: 1.5, beta: 20 };
 
 // ---------- haptics ----------
@@ -80,3 +80,20 @@ export const STICKER_BALL_RADIUS_M = 0.005;
 export const STICKER_COLORS = [0x3fe07a, 0x4fc3ff, 0xffa64d];   // sticker 1, 2, 3
 export const TARGET_CROSS_M = 0.02;                      // magenta cross over the foramen: arm length
 export const LABEL_SIZE_M = 0.03;                        // sticker number / HEAD label height
+
+// ---------- the rod drives the needle (session 3, SPEC.md feature 4) ----------
+export const ENTRY_MIN_MM = 1;                           // the needle enters when the real tip is this far inside the virtual skin
+export const ENTRY_SCAN_MAX_MM = 150;                    // search back along the rod this far for the skin surface
+export const ROD_DEPTH_DEADBAND_MM = 0.5;                // the needle follows the real depth only when it differs by more than this
+export const ROD_AIM_MIN_DEG = 0.05;                     // re-aim the needle only when the rod direction changed this much
+export const OVERSHOOT_WARN_MM = 3;                      // pushed this far past the bone stop: red message
+export const OVERSHOOT_BUZZ_S = 0.5;                     // ... with a buzz at most this often
+export const LEAVE_SKIN_MM = 5;                          // the needle leaves the skin when the real tip is this far back out of it
+export const REST_ON_FOAM_MM = 3;                        // skin marker: the rod tip rests on the foam when within this of its top
+export const REST_MARGIN_M = 0.02;                       // ... and over the block top (outline + this)
+export const REST_POSE_MIN_M = 0.0002;                   // move the marker only when the tip moved this much
+export const TRACK_LOST_S = 0.2;                         // no controller pose for this long: freeze the needle, say so
+export const TRACK_MSG_S = 1.5;                          // "Controller not seen" message repeats this often
+export const FULLY_IN_MSG_S = 2;
+export const MSG_BONE_RED = 'Pushing through bone - pull back';
+export const MSG_LOST = 'Controller not seen - look at your hands';

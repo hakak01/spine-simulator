@@ -3,6 +3,7 @@
 // "needle controller" setting, help card, MR panel (right of the C-arm screen), MR tab on the page, rod calibration
 // (own, with the copied Kn33-arthos Calibrator, or imported from the knee app) and the tip check.
 // Session 2 (feature 3): the block and the patient on it are in block.js; this file adds its panel page and page buttons.
+// Session 3 (feature 4): the rod drives the needle (rodneedle.js); this file adds its NEEDLE page and the help card text.
 // Phone and VR mode do not use anything here: setupMR returns null when MR is not offered.
 import * as THREE from 'three';
 import { VRPanel } from '../vrpanel.js';
@@ -12,6 +13,7 @@ import { Calibrator, rowMajor } from './calibration.js';
 import { PIVOT_LIMITS, AXIS_LIMITS, swingDegFromMean } from './calibmath.js';
 import { kneeRods, rodPastFrontMM, tipCheck } from './rodmath.js';
 import { Block } from './block.js';
+import { RodNeedle } from './rodneedle.js';
 
 const HANDS = ['right', 'left'];
 const UPPER = (h) => h.toUpperCase();
@@ -49,7 +51,7 @@ class MRMode {
     this.calHand = settings.needleHand;   // which controller's rod the calibration buttons act on
     this.note = null;          // last message on the panel: { ok, text }
     this.dirty = true; this.lastDraw = 0; this.placeIn = 0; this.exitArmed = -1e9; this.helpOn = true;
-    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient)
+    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient) | 'needle' (the rod-driven needle)
     // controllers: our own listeners on the same three.js objects that src/xr.js uses
     this.ctrl = [0, 1].map((i) => {
       const s = { c: o.renderer.xr.getController(i), g: o.renderer.xr.getControllerGrip(i), source: null };
@@ -59,6 +61,7 @@ class MRMode {
     });
     this.buildMarkers();
     this.block = new Block(this);
+    this.rodNeedle = new RodNeedle(this);
     this.buildHelp();
     this.buildPanel();
     this.buildPage();
@@ -89,7 +92,7 @@ class MRMode {
       if (edge(C.BTN.b)) ctx.togglePreset();
       if (edge(C.BTN.stick)) ctx.toggleLive();
     } else {
-      if (ax && this.needle.state !== 'none') this.needle.spin(ax * C.HUB_TURN_RAD_PER_S * dt);   // turn the hub
+      if (ax) this.needle.spin(ax * C.HUB_TURN_RAD_PER_S * dt);   // turn the hub (also before the needle enters: the notch is kept)
       if (edge(C.BTN.trigger)) ctx.injectContrast();
       if (edge(C.BTN.stick)) ctx.toggleHideContrast();
       // stick up/down: nothing in MR (the rod advances the needle)
@@ -135,6 +138,7 @@ class MRMode {
     this.calHand = settings.needleHand;
     this.placeIn = 8;                                 // wait until the headset pose is known, then place the screen
     this.block.sessionStart(this.renderer.xr.getSession());
+    this.rodNeedle.sessionStart();
     this.applyView();
     this.placeWrist();
     this.dirty = true;
@@ -146,6 +150,7 @@ class MRMode {
     this.on = false;
     this.cal = null;
     this.block.sessionEnd();                          // simRoot back to identity
+    this.rodNeedle.sessionEnd();                      // no needle, no pen marker left for VR / phone
     scene.background = s.bg;
     this.room.forEach((r, i) => { r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
@@ -449,6 +454,7 @@ class MRMode {
     const cal = this.cal, out = [];
     if (cal && cal.kind === 'block') return this.block.lines();
     if (!cal && this.page === 'block') return this.block.lines();
+    if (!cal && this.page === 'needle') return this.rodNeedle.lines();
     if (!cal) {
       out.push(...this.rodLines());
       if (this.note) out.push(this.note);
@@ -504,9 +510,10 @@ class MRMode {
     P.button('clear', 206, 220, 170, 58, 'CLEAR CONTRAST', () => this.ctx.clearContrast());
     P.button('help', 388, 220, 170, 58, 'HELP CARD', () => this.setHelp(!this.helpOn), () => this.helpOn);
     P.button('screen', 570, 220, 174, 58, 'SCREEN HERE', () => { const hp = this.headPos(); if (hp) this.placeMonitor(hp); });
-    // two pages: RODS (rod calibration) and BLOCK + PATIENT (block calibration, session 2)
-    P.button('pg_rod', 24, 296, 356, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
-    P.button('pg_block', 392, 296, 352, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
+    // three pages: RODS (rod calibration), BLOCK + PATIENT (block calibration, session 2), NEEDLE (the rod-driven needle, session 3)
+    P.button('pg_rod', 24, 296, 232, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
+    P.button('pg_block', 268, 296, 232, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
+    P.button('pg_needle', 512, 296, 232, 54, 'NEEDLE', () => { this.page = 'needle'; this.dirty = true; }, () => this.page === 'needle');
     // RODS page
     HANDS.forEach((hd, i) => P.button(`ch_${hd}`, 24 + i * 364, 366, 356, 58, `ROD ON ${UPPER(hd)} CONTROLLER`, () => { this.calHand = hd; this.dirty = true; }, () => this.calHand === hd));
     P.button('calib', 24, 436, 232, 62, 'CALIBRATE', () => this.startCalib(this.calHand));
@@ -526,12 +533,17 @@ class MRMode {
     P.button('b_skin0', 336, 574, 200, 62, 'RESET SKIN', () => B.resetSkin());
     P.button('b_outline', 548, 574, 196, 62, 'OUTLINE', () => B.toggleOutline(), () => settings.showOutline);
     P.button('b_cancel', 24, 366, 720, 62, 'CANCEL', () => this.cancelCal());
-    const idle = () => !this.cal, rodPage = () => this.page === 'rod', blockJob = () => !!(this.cal && this.cal.kind === 'block');
+    // NEEDLE page
+    P.button('n_debug', 24, 366, 232, 62, 'DEBUG', () => { settings.showDebug = !settings.showDebug; changed(); }, () => settings.showDebug);
+    P.button('n_smooth', 268, 366, 232, 62, 'SMOOTHING', () => { settings.filter.on = !settings.filter.on; this.rodNeedle.filter.reset(); changed(); }, () => settings.filter.on);
+    P.button('n_remove', 512, 366, 232, 62, 'REMOVE NEEDLE', () => { this.rodNeedle.removeNeedle(); this.dirty = true; });
+    const idle = () => !this.cal, rodPage = () => this.page === 'rod', blockPage = () => this.page === 'block', needlePage = () => this.page === 'needle', blockJob = () => !!(this.cal && this.cal.kind === 'block');
     for (const k of P.widgets) {
       if (/^pg_/.test(k.id)) k.when = idle;
       if (['calib', 'check', 'knee'].includes(k.id) || /^ch_/.test(k.id)) k.when = () => idle() && rodPage();
       if (['next', 'cancel'].includes(k.id)) k.when = () => !!this.cal && !blockJob();
-      if (/^(b_|st_|sh_)/.test(k.id)) k.when = () => idle() && !rodPage();
+      if (/^(b_|st_|sh_)/.test(k.id)) k.when = () => idle() && blockPage();
+      if (/^n_/.test(k.id)) k.when = () => idle() && needlePage();
       if (k.id === 'b_cancel') k.when = blockJob;
     }
     P.mesh.position.set(...C.MR_PANEL_POS);
@@ -544,7 +556,7 @@ class MRMode {
     P.widgets.find((k) => k.id === 'len').label = `NEEDLE ${this.needle.length === 89 ? '3.5' : '5'} IN`;
     P.widgets.find((k) => k.id === 'exit').label = performance.now() - this.exitArmed < 4000 ? 'PRESS AGAIN' : 'EXIT MR';
     P.lines = this.panelLines();
-    P.textTop = this.cal ? (this.cal.kind === 'block' ? 470 : 540) : this.page === 'block' ? 680 : 540;
+    P.textTop = this.cal ? (this.cal.kind === 'block' ? 470 : 540) : { rod: 540, block: 680, needle: 470 }[this.page];
     P.draw();
     this.lastDraw = performance.now();
     this.dirty = false;
@@ -575,7 +587,7 @@ class MRMode {
       ['#cfe8ff', `${UPPER(n)}: stick left/right turn hub · trigger inject contrast · stick click hide`],
       ['#cfe8ff', `${UPPER(c)} = C-arm: stick rotate / tilt (hold trigger: move the C-arm)`],
       ['#cfe8ff', `${UPPER(c)}: ${aName(c)} shot · ${bName(c)} AP / LAT · stick click live · grip next view`],
-      ['#cfe8ff', 'The rod moves the needle: no stick advance in MR'],
+      ['#cfe8ff', 'The rod IS the needle: push it in the foam. Bone stops the virtual one'],
       ['#cfe8ff', 'Point at a button + trigger to press it. Screen: point + hold grip'],
       ['#cfe8ff', 'Rod + block calibration, patient view: MR panel (right of screen)'],
       ['#cfe8ff', 'Calibrating: that controller\'s trigger = start / stop, A or X = next'],
@@ -649,7 +661,7 @@ class MRMode {
   }
 
   // ---------- every frame (from the main loop) ----------
-  update() {
+  update(dt = 0.014) {
     if (!this.on || !this.renderer.xr.isPresenting) return;
     if (this.placeIn > 0 && --this.placeIn === 0) {
       const head = this.headPos();
@@ -658,6 +670,7 @@ class MRMode {
     this.block.update(performance.now() / 1000);
     this.updateCal(performance.now() / 1000);
     this.updateMarkers();
+    this.rodNeedle.update(dt, performance.now());      // after the block: the patient's place is current
     const now = performance.now();
     if (this.dirty && now - this.lastDraw > 100) this.drawPanel();
   }

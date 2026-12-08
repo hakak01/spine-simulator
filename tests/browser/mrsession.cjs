@@ -1,5 +1,7 @@
 // Emulated Quest 3 MR session (Meta's IWER): enter MR, controller roles, rod calibration (pivot + spin), tip check,
-// block calibration (stickers, shift, stand side, skin match, sticker 1 check), exit, anchor restore in the next session.
+// block calibration (stickers, shift, stand side, skin match, sticker 1 check), the rod drives the needle (entry, depth, re-aim,
+// lean limit, bone stop + overshoot message, withdraw, leave the skin, jitter, contrast, lost controller, skin marker),
+// exit, anchor restore in the next session.
 // Setup once: npm install --no-save iwer@2.9.2      Run: node tests/browser/mrsession.cjs   (about 1 minute)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -40,7 +42,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     // TEST ONLY: the emulator marks every controller pose as emulatedPosition (no real 6-DoF tracking). A real Quest 3
     // reports tracked controllers as emulatedPosition = false, so make the emulator say so too.
     const gp = XRFrame.prototype.getPose;
-    XRFrame.prototype.getPose = function (...a) { const p = gp.apply(this, a); if (p) Object.defineProperty(p, 'emulatedPosition', { value: false }); return p; };
+    XRFrame.prototype.getPose = function (...a) { const p = gp.apply(this, a); if (p) Object.defineProperty(p, 'emulatedPosition', { value: !!window.__emu }); return p; };   // window.__emu = true: a controller the headset lost
     // TEST ONLY: the emulator's persistent anchors use crypto.randomUUID, which a plain-http test page does not have
     // (the real app runs on https, where it exists).
     if (!crypto.randomUUID) crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> (c / 4)).toString(16));`);
@@ -228,6 +230,206 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   await touch([S1[0] + 0.002, S1[1], S1[2]]);
   r = await step('check', () => JSON.parse(localStorage.getItem('spine-mr-settings-v1')).block.check);
   ok(r.has && r.pass && Math.abs(r.mm - 2) < 0.3, `CHECK STICKER 1: ${r.mm} mm -> PASS`);
+
+  // ---------- the rod drives the needle (session 3) ----------
+  // The right rod is calibrated (above) and the block is placed. The test moves the controller so the calibrated tip follows a line
+  // through the virtual skin. Poses are set at a fixed orientation (translation only), or turned about the tip.
+  await page.evaluate(() => {
+    const s = window.sim, V = s.simRoot.position.constructor, T = s.needle.tissue, m = s.mr, N = window.N = {};
+    window.__says = [];
+    const xr = m.xr, say0 = xr.say; xr.say = (t, sec, tone) => { window.__says.push([t, tone || '']); return say0(t, sec, tone); };
+    N.grip = () => m.ctrl.find((c) => c.source && c.source.handedness === 'right').g;
+    N.tip = () => new V().fromArray(m.rodOf('right').tipM).applyQuaternion(N.grip().quaternion).add(N.grip().position).toArray();
+    N.dir = () => new V().fromArray(m.rodOf('right').axis).applyQuaternion(N.grip().quaternion).normalize().toArray();
+    N.inv = () => s.simRoot.matrixWorld.clone().invert();
+    N.sim = (p) => new V(...p).applyMatrix4(N.inv());
+    N.simDir = (d) => new V(...d).transformDirection(N.inv());
+    N.ang = (a, b) => Math.acos(Math.min(1, a.dot(b))) * 180 / Math.PI;
+    // controller turned to q instead of base: where the tip sits relative to the pose position, and the rod direction (no moving needed:
+    // tip = p + R(q) a and dir = R(q) R(base)^-1 d0 for the fixed offsets a, d0 measured at base)
+    N.qinv = (q) => [-q[0], -q[1], -q[2], q[3]];
+    N.cFor = (q, base, c0) => Q.rot(q, Q.rot(N.qinv(base), c0));
+    N.dirFor = (q, base, d0) => Q.rot(Q.mul(q, N.qinv(base)), d0);
+    N.dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
+    // along the room line A + d * mm: first mm inside the body (skin) and the first bone after it
+    N.scan = (A, d, maxMM) => {
+      const p = new V(); let sk = null, bone = null;
+      for (let mm = 0; mm <= maxMM; mm += 0.25) {
+        p.set(A[0] + d[0] * mm / 1000, A[1] + d[1] * mm / 1000, A[2] + d[2] * mm / 1000).applyMatrix4(N.inv());
+        if (sk === null) { if (T.inBody(p)) sk = mm; } else if (T.inBone(p)) { bone = mm; break; }
+      }
+      return { sk, bone };
+    };
+    // move the calibrated tip from -> to in `secs` seconds, controller orientation q (c = tip minus controller position at that orientation)
+    N.go = ({ from, to, secs, q, c }) => {
+      const t0 = performance.now(); q = q || window.__base;
+      drive(() => { const k = Math.min(1, (performance.now() - t0) / 1000 / secs), tip = from.map((a, i) => a + (to[i] - a) * k);
+        setPose('right', tip.map((x, i) => x - c[i]), q); });
+    };
+  });
+  const base = await page.evaluate(() => window.__base);
+  const c0 = await page.evaluate(() => window.__t0.map((x, i) => x - window.__p0[i]));   // tip minus pose position at the base orientation (measured before the sticker touches)
+  const dR = await page.evaluate(() => window.N.dir());
+  const cFor = (q) => page.evaluate(({ q, base, c0 }) => window.N.cFor(q, base, c0), { q, base, c0 });
+  const dirFor = (q) => page.evaluate(({ q, base, dR }) => window.N.dirFor(q, base, dR), { q, base, dR });
+  const geo = await page.evaluate(({ CEN, dR }) => {
+    const N = window.N; let bone = null, rest = null;
+    for (let u = -0.10; u <= 0.1001; u += 0.01) for (let v = -0.08; v <= 0.0801; v += 0.01) {
+      const A = [CEN[0] + u, 0.9, CEN[2] + v], r = N.scan(A, dR, 200);
+      if (r.sk !== null && r.bone !== null && r.bone - r.sk >= 38 && r.bone - r.sk <= 60) {
+        const score = Math.abs(u) + Math.abs(v); if (!bone || score < bone.score) bone = { A, sk: r.sk, bone: r.bone, depthToBone: r.bone - r.sk, score };
+      }
+    }
+    const T = window.sim.needle.tissue;   // a spot on the block top where the rod tip on the foam is still outside the virtual body
+    for (let v = 0.13; v >= -0.13 && !rest; v -= 0.01) for (let u = -0.17; u <= 0.1701 && !rest; u += 0.02) {
+      const p0 = [CEN[0] + u, 0.8505, CEN[2] + v], p1 = p0.map((x, i) => x + dR[i] * 0.0015);
+      if (!T.inBody(N.sim(p0)) && !T.inBody(N.sim(p1))) rest = p0;
+    }
+    return { bone, rest };
+  }, { CEN, dR });
+  console.log('needle geometry', JSON.stringify({ dR: dR.map((x) => +x.toFixed(3)), bone: geo.bone && { skMM: geo.bone.sk, boneMM: geo.bone.bone, depthToBone: geo.bone.depthToBone }, rest: geo.rest }));
+  ok(!!geo.bone && !!geo.rest, 'test geometry: a rod line that meets bone 38-60 mm below the skin, and a foam spot outside the body');
+  if (geo.bone && geo.rest) {
+    const A = geo.bone.A, line = (mm) => A.map((x, i) => x + dR[i] * (geo.bone.sk + mm) / 1000);   // tip on the line, mm past the skin
+    const ns = () => page.evaluate(() => { const n = window.sim.needle, R = window.sim.mr.rodNeedle;
+      return { state: n.state, depth: n.depth, lean: n.lean(), bone: n.boneContact, punct: n.punctures, over: R.info.overshootMM, warned: R.warned, tracked: R.tracked,
+        visible: n.model.visible, d: n.d.toArray(), inDir: n.inDir.toArray(), E: n.E.toArray() }; });
+    const move = async (from, to, secs, q, c) => { await page.evaluate((a) => window.N.go(a), { from, to, secs, q, c }); await page.waitForTimeout(secs * 1000 + 800); };
+    await page.evaluate(() => { window.sim.mr.page = 'needle'; });
+
+    // out of the skin: no needle
+    await move(line(-30), line(-30), 0.2, base, c0);
+    let n = await ns();
+    ok(n.state === 'none', 'rod tip 30 mm above the skin: no needle');
+    // push in to 10 mm
+    const p0n = n.punct;
+    await move(line(-30), line(10), 2, base, c0);
+    n = await ns();
+    ok(n.state === 'skin' && Math.abs(n.depth - 10) <= 1.2 && n.punct === p0n + 1, `the needle enters when the tip crosses the skin and follows the rod: depth ${n.depth.toFixed(1)} mm (rod 10 mm in)`);
+    const e = await page.evaluate(({ dR }) => { const N = window.N, n = window.sim.needle, T = n.tissue, V = n.E.constructor, d = N.simDir(dR);
+      return { in: T.inBody(n.E.clone().addScaledVector(d, 0.0005)), out: !T.inBody(n.E.clone().addScaledVector(d, -0.0005)) }; }, { dR });
+    const Ar = n.E && await page.evaluate((E) => new (window.sim.simRoot.position.constructor)(...E).applyMatrix4(window.sim.simRoot.matrixWorld).toArray(), n.E);
+    const offLine = (() => { const w = Ar.map((x, i) => x - A[i]), t = w.reduce((q, x, i) => q + x * dR[i], 0); return Math.hypot(...w.map((x, i) => x - t * dR[i])) * 1000; })();
+    ok(e.in && e.out, 'entry point lies on the virtual skin surface');
+    ok(offLine < 0.6, `entry point lies on the rod line (${offLine.toFixed(2)} mm off)`);
+
+    // under 15 mm the rod re-aims the whole needle: turn the controller 6 degrees about the tip
+    const q6 = await page.evaluate(({ base }) => { const q = Q.mul(Q.aa([1, 0, 0], 6 * Math.PI / 180), base); return q; }, { base });
+    const c6 = await cFor(q6);
+    await move(line(10), line(10), 0.4, q6, c6);
+    n = await ns();
+    const dirNow = await dirFor(q6);
+    const angTo = await page.evaluate(({ dirNow, d }) => window.N.ang(window.N.simDir(dirNow), new (window.sim.simRoot.position.constructor)(...d)), { dirNow, d: n.d });
+    ok(n.lean < 0.2 && angTo < 2.5 && Math.abs(n.depth - 10) <= 1.5, `under 15 mm the needle is re-aimed with the rod (${angTo.toFixed(1)}° from the rod, depth ${n.depth.toFixed(1)} mm)`);
+    await move(line(10), line(10), 0.4, base, c0);
+    const nAfterAim = await ns();
+    // deep (30 mm): turning the controller 25 degrees only leans the hub, up to the limit of docs/needle-rules.md
+    await move(line(10), line(30), 1.5, base, c0);
+    n = await ns();
+    ok(n.state === 'skin' && Math.abs(n.depth - 30) <= 1.2, `deep: depth ${n.depth.toFixed(1)} mm (rod 30 mm in)`);
+    const inDir0 = n.inDir, depth0 = n.depth;
+    const q25 = await page.evaluate(({ base }) => Q.mul(Q.aa([0, 0, 1], 25 * Math.PI / 180), base), { base });
+    const c25 = await cFor(q25);
+    await move(line(30), line(30), 0.4, q25, c25);
+    n = await ns();
+    const turned = await page.evaluate(({ a, b }) => window.N.ang(new (window.sim.simRoot.position.constructor)(...a), new (window.sim.simRoot.position.constructor)(...b)), { a: n.inDir, b: inDir0 });
+    ok(n.lean > 9 && n.lean < 10.4 && turned < 0.3 && Math.abs(n.depth - depth0) < 1, `deep: the hub leans only to the limit (${n.lean.toFixed(1)}°, max 10°), the track did not turn (${turned.toFixed(2)}°), depth ${n.depth.toFixed(1)} mm`);
+    ok(await page.evaluate(() => window.__says.some(([t]) => /Deep tissue is holding the needle/.test(t))), 'deep: message "Deep tissue is holding the needle..."');
+    await move(line(30), line(30), 0.4, base, c0);
+    n = await ns();
+    ok(n.lean < 0.8, `rod back on the track: the lean is gone (${n.lean.toFixed(2)}°)`);
+
+    // bone: push on past the bone
+    const toBone = geo.bone.depthToBone;
+    await move(line(30), line(toBone + 8), 3, base, c0);
+    n = await ns();
+    ok(n.bone && Math.abs(n.depth - toBone) <= 6, `bone stops the virtual needle at ${n.depth.toFixed(1)} mm (straight line to bone: ${toBone.toFixed(1)} mm)`);
+    ok(n.warned && n.over > 3 && n.over < 15, `the rod is ${n.over.toFixed(1)} mm deeper than the needle: warning shown`);
+    ok(await page.evaluate(() => window.__says.some(([t, tone]) => /Pushing through bone - pull back/.test(t) && tone === 'red')), 'red message "Pushing through bone - pull back"');
+    const nLines = await page.evaluate(() => { const m = window.sim.mr; m.dirty = true; return m.panelLines().map((l) => l.text); });
+    ok(nLines.some((l) => /Pushing through bone/.test(l)), 'NEEDLE page of the MR panel says it too');
+    const stopDepth = n.depth;
+    await move(line(toBone + 8), line(stopDepth - 5), 1.5, base, c0);
+    n = await ns();
+    ok(!n.bone && Math.abs(n.depth - (stopDepth - 5)) <= 1.2 && !n.warned, `real depth back under the needle depth: the needle follows the rod again (${n.depth.toFixed(1)} mm)`);
+
+    // withdraw: stays placed up to 5 mm out, leaves beyond
+    await move(line(stopDepth - 5), line(-3), 1.5, base, c0);
+    n = await ns();
+    ok(n.state === 'skin' && n.depth < 0.6, `rod tip 3 mm out of the skin: needle still placed at depth ${n.depth.toFixed(1)}`);
+    await move(line(-3), line(-7), 0.8, base, c0);
+    n = await ns();
+    ok(n.state === 'none', 'rod tip 7 mm out of the skin: the needle leaves the skin');
+    const p1n = n.punct;
+    await move(line(-7), line(6), 1.5, base, c0);
+    n = await ns();
+    ok(n.state === 'skin' && n.punct === p1n + 1 && Math.abs(n.depth - 6) <= 1.2, 'push in again: a new skin puncture');
+
+    // hand tremor: +-0.3 mm every frame changes nothing (smoothing + dead band)
+    await page.evaluate(({ A, dR, sk, c }) => {
+      const mid = A.map((x, i) => x + dR[i] * (sk + 6) / 1000); let f = 0;
+      window.__dmin = 1e9; window.__dmax = -1e9;
+      drive(() => { const a = (f++ % 2 ? 0.3 : -0.3) / 1000, tip = mid.map((x, i) => x + dR[i] * a + (i === 0 ? a : 0));
+        setPose('right', tip.map((x, i) => x - c[i]), window.__base); });
+      setTimeout(() => { const l = () => { const d = window.sim.needle.depth; window.__dmin = Math.min(window.__dmin, d); window.__dmax = Math.max(window.__dmax, d); window.__samp = requestAnimationFrame(l); }; l(); }, 600);
+    }, { A, dR, sk: geo.bone.sk, c: c0 });
+    await page.waitForTimeout(3000);
+    const jit = await page.evaluate(() => { cancelAnimationFrame(window.__samp); return [window.__dmin, window.__dmax]; });
+    ok(jit[1] - jit[0] < 0.6, `hand tremor of 0.3 mm: needle depth moved only ${(jit[1] - jit[0]).toFixed(2)} mm`);
+    await move(line(6), line(20), 1, base, c0);
+
+    // view: HIDDEN draws no needle, GHOST does; contrast works with the rod-driven needle
+    await page.evaluate(() => window.sim.mr.setPatientView('hidden')); await page.waitForTimeout(300);
+    let vis = (await ns()).visible;
+    await page.evaluate(() => window.sim.mr.setPatientView('ghost')); await page.waitForTimeout(300);
+    ok(!vis && (await ns()).visible, 'needle drawn in GHOST view, not in HIDDEN view');
+    await page.evaluate(() => tap('right', 'trigger')); await page.waitForTimeout(500);
+    r = await step('contrast', () => ({ anim: !!window.sim.contrast.anim, cread: document.getElementById('cread').textContent }));
+    ok(r.anim && !/needle tip/.test(r.cread), 'trigger on the needle controller injects contrast through the rod-driven needle');
+    await page.waitForTimeout(3000);
+
+    // lost controller: the needle freezes and says so; it follows again when the controller is seen
+    await page.evaluate(() => { window.__emu = true; window.__says = []; });
+    await move(line(20), line(35), 1, base, c0);
+    n = await ns();
+    ok(!n.tracked && Math.abs(n.depth - 20) <= 1.2, `controller lost: needle frozen at ${n.depth.toFixed(1)} mm while the rod moved 15 mm deeper`);
+    ok(await page.evaluate(() => window.__says.some(([t, tone]) => /Controller not seen - look at your hands/.test(t) && tone === 'red')), 'message "Controller not seen - look at your hands"');
+    await page.evaluate(() => { window.__emu = false; });
+    await page.waitForTimeout(1500);
+    n = await ns();
+    ok(n.tracked && Math.abs(n.depth - 35) <= 1.5, `controller seen again: the needle follows (${n.depth.toFixed(1)} mm)`);
+
+    // screenshot: GHOST patient, needle in the block, headset looking down
+    await page.evaluate(({ A, dR, sk, c }) => {
+      const d = window.__xrd; window.__head = [[d.position.x, d.position.y, d.position.z], [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w]];
+      d.position.set(0, 1.35, 0.05); d.quaternion.set(...Q.aa([1, 0, 0], -50 * Math.PI / 180));
+    }, { A, dR, sk: geo.bone.sk, c: c0 });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: OUT + 'mr-needle-view.png' });
+    await page.evaluate(() => { const d = window.__xrd; d.position.set(...window.__head[0]); d.quaternion.set(...window.__head[1]); });
+    const pngN = await page.evaluate(() => { const m = window.sim.mr; m.drawPanel(); return m.panel.cv.toDataURL(); });
+    fs.writeFileSync(OUT + 'mr-panel-needle.png', Buffer.from(pngN.split(',')[1], 'base64'));
+    await page.evaluate(() => { window.sim.clearContrast(); window.sim.mr.setPatientView('hidden'); });
+
+    // skin marker: rod tip resting on the foam outside the patient shows on the next SHOT like the pen's metal tip
+    await move(line(35), line(-15), 1.2, base, c0);
+    n = await ns();
+    ok(n.state === 'none', 'rod withdrawn: needle gone');
+    const up = (p, dy) => [p[0], p[1] + dy, p[2]];
+    const here = await page.evaluate(() => window.N.tip());
+    await move(here, up(here, 0.06), 0.8, base, c0);
+    const above = up(geo.rest, 0.06);
+    await move(up(here, 0.06), above, 1, base, c0);
+    await move(above, geo.rest, 1, base, c0);
+    r = await step('marker', () => { const p = window.sim.pen, x = p.xray(); window.sim.shot(); return { state: p.state, x: !!x, model: p.model.visible, needle: window.sim.needle.state,
+      tip: p.tip.toArray(), img: !!window.sim.pen.xray() }; });
+    ok(r.state === 'rest' && r.x && !r.model && r.needle === 'none', 'rod tip resting on the foam: the pen\'s metal tip is shown on the SHOT (no pen drawn in the room)');
+    await move(geo.rest, up(geo.rest, 0.006), 0.6, base, c0);
+    r = await step('marker off', () => ({ state: window.sim.pen.state }));
+    ok(r.state === 'none', 'rod tip lifted 6 mm: no marker');
+    await page.evaluate(() => { window.sim.mr.rodNeedle.removeNeedle(); window.sim.mr.page = 'rod'; cancelAnimationFrame(window.__did); });
+  }
+
   await page.evaluate(() => window.sim.mr.setPatientView('ghost')); await page.waitForTimeout(200);
   const pngB = await page.evaluate(() => { const m = window.sim.mr; m.drawPanel(); return m.panel.cv.toDataURL(); });
   fs.writeFileSync(OUT + 'mr-panel-block.png', Buffer.from(pngB.split(',')[1], 'base64'));
@@ -258,6 +460,8 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   ok(Math.abs(r.mon[0] + 0.45) < 1e-6 && Math.abs(r.mon[2] + 1.05) < 1e-6, 'VR screen position restored after MR');
   r = await step('simRoot', () => ({ p: window.sim.simRoot.position.toArray(), q: window.sim.simRoot.quaternion.toArray() }));
   ok(r.p.every((x) => x === 0) && r.q[3] === 1, 'after MR the patient is back in the virtual room (simRoot identity)');
+  r = await step('needle after exit', () => ({ n: window.sim.needle.state, pen: window.sim.pen.state }));
+  ok(r.n === 'none' && r.pen === 'none', 'after MR no needle and no pen marker are left for VR and the phone');
 
   // ---------- next MR session: the block comes back by its Quest anchor ----------
   await page.evaluate(() => window.sim.mr.enter());

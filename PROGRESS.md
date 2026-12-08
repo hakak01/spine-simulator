@@ -6,8 +6,64 @@ Plan: `SPEC.md`. Work is split into 4 sessions (to save tokens).
 |---|---|---|
 | 1 | SPEC.md, PROGRESS.md, copy files from Kn33-arthos, Feature 1 (MR session), Feature 2 (rod calibration) | done (8 Dec 2026) |
 | 2 | Feature 3: block calibration (stickers, patient placement, shift, skin match, anchor) | done (8 Dec 2026) |
-| 3 | Feature 4: the rod drives the needle | next |
-| 4 | Fixes after the headset test | |
+| 3 | Feature 4: the rod drives the needle | done (8 Dec 2026) |
+| 4 | Fixes after the headset test | next |
+
+## Session 3 (8 Dec 2026)
+
+Done (Feature 4, SPEC.md section 8):
+- New `src/mr/rodneedle.js`: every frame in MR the real rod drives the needle. Smoothed pose (One Euro `PoseFilter`, needle only:
+  calibration and touches still use the raw pose) -> tip + direction -> sim world. The needle enters when the real tip is 1 mm
+  inside the virtual skin (entry point = where the rod line crosses the skin). The hand logic of `src/xr.js` `holdNeedle` is
+  reused: virtual hub one needle length behind the tip, `needle.aim(entry - hub)`, `needle.advance(real depth - needle depth)`.
+  `src/needle.js` is not changed: under 15 mm the rod re-aims, deeper the needle rules hold the shaft.
+- Pure maths in `src/mr/blockmath.js` (tested in Node): `entryPoint`, `realDepthMM`, `rodStep` (dead band 0.5 mm, bone stop,
+  overshoot over 3 mm = warning, real tip 5 mm back out = leave, fully in), `restOnFoam`. Constants in `config.js`.
+- Bone: one buzz + tick at contact (existing `boneFeedback`); over 3 mm past it: red message "Pushing through bone - pull back"
+  (new `tone` argument of `xr.say`) + buzz at most every 0.5 s; pulling back makes the needle follow the rod again.
+- Skin marker: rod tip within 3 mm of the block top (over the block, no needle in the skin) puts the pen's metal tip there, so a
+  SHOT shows it. The pen model is never drawn in MR.
+- Lost controller (no pose or `emulatedPosition` for 0.2 s): needle frozen, red "Controller not seen - look at your hands".
+- MR panel: third page NEEDLE (live state, DEBUG, SMOOTHING, REMOVE NEEDLE). Help card line updated. The hub can be turned
+  before the needle enters (the notch is kept; the page shows it).
+- Hooks: `src/xr.js` (`say(text, sec, tone)`, no `needle.relax` in MR: the rod holds the hub), `src/mr/mr.js` (RodNeedle, page),
+  `src/mr/settings.js` (`showDebug`). `src/main.js` needed no change (`mr.update(dt)` was already called with dt).
+- Decisions (details in SPEC.md section 8):
+  - Out of the skin there is no virtual needle at all (not "in the hand"): nothing on the C-arm image, nothing drawn.
+  - "Leaves the skin" is measured along the track from the virtual skin entry point (5 mm back out), not "above the foam top":
+    when the virtual skin and the foam top differ (no MATCH SKIN yet) the foam-top rule would remove or keep the needle wrongly.
+  - The virtual needle is drawn only in GHOST and SOLID view (HIDDEN = real rod + C-arm image only).
+  - The needle is removed when the patient moves on the block (shift, stand side, skin match, other root or side), when a
+    calibration or touch starts, when the needle hand changes, and at MR start / end. A Quest anchor refinement (block moved by
+    0.2 mm or more) does NOT remove it.
+  - The rod needs a calibrated tip AND direction; otherwise the NEEDLE page says what is missing.
+
+Tests run (all pass):
+- `node tests/mr/run.mjs`: 100 checks (blockmath now 63: entry point, real depth, step rules, foam rest).
+- `node tests/browser/pagecheck.cjs`, `node tests/browser/vrsession.cjs`: unchanged (phone, VR and MR pages load with no console
+  errors; VR still works).
+- `node tests/browser/mrsession.cjs` (emulated Quest 3): 65 checks. New: the needle enters when the tip crosses the skin (10.0 mm
+  rod = 10.0 mm needle, entry on the skin surface and on the rod line), re-aims with the rod under 15 mm, only leans at 30 mm
+  (9.9° of 10°, track not turned), bone stops the needle (52.5 mm; straight line to bone 53.0 mm), 8.5 mm past it gives the red
+  message, pulling back makes the needle follow, 3 mm out stays placed, 7 mm out leaves, a new entry = a new puncture, 0.3 mm
+  tremor changes the depth by 0.0 mm, HIDDEN draws no needle and GHOST does, trigger injects contrast, a lost controller freezes
+  the needle and says so, the rod tip on the foam gives the pen marker on a SHOT, no needle or pen left after exit.
+  Test-only: `window.__emu = true` makes the emulator report `emulatedPosition` (a lost controller).
+
+Not done yet / open points:
+- Not tested on the real headset yet (nothing about real tracking noise, foam feel or lag is known).
+- No automatic test for: the "Needle fully in" message, the removal of the needle when the patient is shifted, the 5-inch needle.
+
+Things to check on the headset (for session 4):
+- Entry: does the needle enter when the rod tip crosses the virtual skin, and does it feel like the foam top (after MATCH SKIN HERE)?
+  Where the real foam top and the virtual skin differ, the entry is early or late: tell me how many mm.
+- Lag: does the needle keep up when you push or pull fast? Compare SMOOTHING on and off (NEEDLE page). One Euro defaults
+  (`minCutoffHz` 1.5, `beta` 20) are the knee app's and are not tuned for this.
+- Tremor / drift: with the rod resting in the foam, does the depth stay still (dead band 0.5 mm)?
+- Bone: is the buzz at contact clear, and does "Pushing through bone" show at the right moment? Is 3 mm the right limit?
+- Does the controller get lost (red message) when your hand or the rod covers it? How often?
+- Skin marker: is "within 3 mm of the block top" easy to meet on the real, uneven foam?
+- Is it right that the needle is removed when you shift the patient or match the skin?
 
 ## Session 2 (8 Dec 2026)
 
