@@ -144,5 +144,6 @@ export class SoftTissue {
     for (const [name, obj] of Object.entries(this.parts)) {
       obj.visible = v.skin >= 1 ? name === 'bone' : v.show.includes(name);
     }
+    if (this.after) this.after(v);   // MR patient view (src/mr/mr.js) adjusts on top of the anatomy view
   }
 }

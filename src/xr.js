@@ -48,6 +48,7 @@ export async function setupXR(renderer, scene, ctx) {
   btn.id = 'vrbutton';
   document.body.appendChild(btn);
   const needle = ctx.needle;
+  const mrOn = () => !!(ctx.mr && ctx.mr.active());   // mixed reality session (src/mr/mr.js)
 
   // ----- C-arm screen -----
   const tex = new THREE.CanvasTexture(ctx.canvas);
@@ -94,14 +95,14 @@ export async function setupXR(renderer, scene, ctx) {
   wristBar.mesh.position.set(0, 0.035, 0.03);
   wristBar.mesh.rotation.x = -Math.PI / 3;
   const bars = [monBar, wristBar];
-  let exitArmed = 0;
+  let exitArmed = 0, exitLabel = null;
   function press(id) {
     if (id === 'exit') {
       const now = performance.now();
       if (now - exitArmed < 4000) { const s = renderer.xr.getSession(); if (s) s.end(); return; }
       exitArmed = now;
       bars.forEach((b) => { b.labels.exit = 'PRESS AGAIN'; b.draw(); });
-      setTimeout(() => { bars.forEach((b) => { b.labels.exit = null; b.draw(); }); }, 4000);
+      setTimeout(() => { bars.forEach((b) => { b.labels.exit = exitLabel; b.draw(); }); }, 4000);
     } else if (id === 'erase') {
       pen.clearInk();
     } else if (id === 'curve') {
@@ -152,6 +153,7 @@ export async function setupXR(renderer, scene, ctx) {
     plateBtn.label = ctx.setup.plate === 'upper' ? 'SQUARE: lower endplate of upper vertebra' : 'SQUARE: upper endplate of lower vertebra';
     panel.draw();
   };
+  const panels = [{ p: panel, redraw: () => redrawPanel() }];   // more can be added (MR panel)
   panel.mesh.position.set(-0.5, -0.17, 0.04);
   panel.mesh.rotation.y = 0.35;
   monitor.add(panel.mesh);
@@ -202,9 +204,11 @@ export async function setupXR(renderer, scene, ctx) {
   const park = () => needle.setFree(parkHub, parkDir);
 
   renderer.xr.addEventListener('sessionstart', () => {
-    monitor.visible = true; tray.visible = true;
-    if (needle.state === 'none') park();
-    if (pen.state === 'none') parkPen();
+    monitor.visible = true; tray.visible = !mrOn();   // MR: no tray, the rod is the needle
+    if (!mrOn()) {
+      if (needle.state === 'none') park();
+      if (pen.state === 'none') parkPen();
+    }
     ctx.onXR(true);
   });
   renderer.xr.addEventListener('sessionend', () => {
@@ -215,6 +219,7 @@ export async function setupXR(renderer, scene, ctx) {
     ctx.onXR(false);
   });
 
+  const bodies = [];   // virtual controller bodies: hidden in MR (they would cover the real controllers)
   const ctrls = [0, 1].map((i) => {
     const c = renderer.xr.getController(i);
     const grip = renderer.xr.getControllerGrip(i);
@@ -233,6 +238,7 @@ export async function setupXR(renderer, scene, ctx) {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.11, 12), new THREE.MeshStandardMaterial({ color: 0x444c58 }));
     body.rotation.x = Math.PI / 2;
     grip.add(body);
+    bodies.push(body);
     scene.add(grip);
     return c;
   });
@@ -318,30 +324,32 @@ export async function setupXR(renderer, scene, ctx) {
       const h = ray.intersectObject(b.mesh, false)[0];
       if (h && h.distance < 3 && (!best || h.distance < best.dist)) best = { bar: b, id: b.at(h.uv), dist: h.distance };
     }
-    const h = ray.intersectObject(panel.mesh, false)[0];
-    if (h && h.distance < 3 && (!best || h.distance < best.dist)) {
-      const k = panel.at(h.uv);
-      best = { panel: true, k, uv: h.uv, dist: h.distance };
+    for (const e of panels) {
+      if (!e.p.mesh.parent || !e.p.mesh.visible) continue;
+      const h = ray.intersectObject(e.p.mesh, false)[0];
+      if (h && h.distance < 3 && (!best || h.distance < best.dist)) best = { panel: e, k: e.p.at(h.uv), uv: h.uv, dist: h.distance };
     }
     return best;
   }
 
   // uv on the panel plane where the ray points (also outside the panel, for dragging)
-  function panelUV() {
-    panel.mesh.updateMatrixWorld();
-    nrm.set(0, 0, 1).transformDirection(panel.mesh.matrixWorld);
-    plane.setFromNormalAndCoplanarPoint(nrm, hitP.setFromMatrixPosition(panel.mesh.matrixWorld));
+  function panelUV(mesh) {
+    mesh.updateMatrixWorld();
+    nrm.set(0, 0, 1).transformDirection(mesh.matrixWorld);
+    plane.setFromNormalAndCoplanarPoint(nrm, hitP.setFromMatrixPosition(mesh.matrixWorld));
     ray.ray.origin.copy(pos); ray.ray.direction.copy(fwd);
     if (!ray.ray.intersectPlane(plane, hitP)) return null;
-    const loc = panel.mesh.worldToLocal(hitP.clone());
-    const g = panel.mesh.geometry.parameters;
+    const loc = mesh.worldToLocal(hitP.clone());
+    const g = mesh.geometry.parameters;
     return { x: loc.x / g.width + 0.5, y: loc.y / g.height + 0.5 };
   }
 
   function update(dt) {
     if (!renderer.xr.isPresenting) return;
-    const hovers = new Map();
-    let panelHover = sliding ? sliding.k.id : null;
+    const hovers = new Map(), panelHovers = new Map();
+    if (sliding) panelHovers.set(sliding.e, sliding.k.id);
+    const mr = mrOn();
+    for (const b of bodies) b.visible = !mr;
     for (const c of ctrls) {
       const src = c.userData.source;
       if (!src || !src.gamepad) continue;
@@ -352,19 +360,20 @@ export async function setupXR(renderer, scene, ctx) {
       const ax = dz(gp.axes[2] || 0), ay = dz(gp.axes[3] || 0);
       pose(c);
       // pointing at a button: the trigger clicks it instead of its normal job
-      const pb = heldNeedle === c || heldPen === c ? null : pointedButton();
+      const captured = mr && ctx.mr.captures(src);   // MR calibration: this controller's trigger + A/X go to it, not to buttons
+      const pb = heldNeedle === c || heldPen === c || captured ? null : pointedButton();
       c.userData.line.material.color.set(pb ? 0xffe066 : 0x88ccff);
       c.userData.line.material.opacity = pb ? 0.9 : 0.35;
       if (sliding && sliding.c === c) {                       // dragging a slider
         if (!pressed[0]) sliding = null;
-        else { const uv = panelUV(); if (uv) panel.drag(sliding.k, uv); }
+        else { const uv = panelUV(sliding.e.p.mesh); if (uv) sliding.e.p.drag(sliding.k, uv); }
       }
       if (pb) {
         if (pb.panel) {
-          panelHover = pb.k ? pb.k.id : null;
+          panelHovers.set(pb.panel, pb.k ? pb.k.id : null);
           if (edge(0) && pb.k) {
             if (pb.k.type === 'button') pb.k.onClick();
-            else { sliding = { c, k: pb.k }; panel.drag(pb.k, pb.uv); }
+            else { sliding = { c, k: pb.k, e: pb.panel }; pb.panel.p.drag(pb.k, pb.uv); }
           }
         } else {
           hovers.set(pb.bar, pb.id);
@@ -372,7 +381,9 @@ export async function setupXR(renderer, scene, ctx) {
         }
         const e0 = edge; edge = (i) => (i === 0 ? false : e0(i));
       }
-      if (src.handedness === 'left') {
+      if (captured) ctx.mr.capturedInput(src, edge);
+      else if (mr) ctx.mr.input(src, { pressed, edge, ax, ay, pb: !!pb, dt });   // MR: roles by the "needle controller" setting
+      else if (src.handedness === 'left') {
         if (ax || ay) {
           if (pressed[0] && !pb) ctx.panCArm(ax * 0.08 * dt, -ay * 0.08 * dt);
           else ctx.moveCArm(ax * 30 * dt, -ay * 20 * dt);
@@ -392,6 +403,7 @@ export async function setupXR(renderer, scene, ctx) {
         ray.ray.origin.copy(pos); ray.ray.direction.copy(fwd);
         const penGrip = pen.state !== 'none' ? pen.tip.clone().addScaledVector(pen.dir, -0.06) : null;
         if (!grabbedBy && ray.intersectObject(monitor, true).length) { c.attach(monitor); grabbedBy = c; }
+        else if (mr) ctx.mr.grip(src);   // MR: no tray needle or pen (C-arm controller grip = next view)
         else if (!heldPen && penGrip && penGrip.distanceTo(pos) < 0.13) { heldPen = c; pen.lift(); }
         else if (!heldNeedle) {
           if (needle.state !== 'skin') { heldNeedle = c; grabOff.set(0, 0, 0); }
@@ -411,13 +423,17 @@ export async function setupXR(renderer, scene, ctx) {
       const h = hovers.get(b) || null;
       if (h !== b.hover) { b.hover = h; b.draw(); }
     }
-    if (panelHover !== panel.hover) { panel.hover = panelHover; redrawPanel(); }
+    for (const e of panels) {
+      const h = panelHovers.get(e) || null;
+      if (h !== e.p.hover) { e.p.hover = h; e.redraw(); }
+    }
     if (!heldNeedle && needle.state === 'skin') needle.relax(dt);   // let go: the bend springs back
     if (msg.visible && performance.now() > msgUntil) msg.visible = false;
   }
 
   function buzz(strength, ms) {
-    const targets = heldNeedle ? [heldNeedle] : ctrls.filter((c) => c.userData.source && c.userData.source.handedness === 'right');
+    const hand = mrOn() ? ctx.mr.needleHand() : 'right';
+    const targets = heldNeedle ? [heldNeedle] : ctrls.filter((c) => c.userData.source && c.userData.source.handedness === hand);
     for (const c of targets) {
       const gp = c.userData.source && c.userData.source.gamepad;
       const act = gp && gp.hapticActuators && gp.hapticActuators[0];
@@ -429,5 +445,8 @@ export async function setupXR(renderer, scene, ctx) {
   const curvedChanged = () => { bars.forEach((b) => { b.labels.curve = needle.curved ? 'BENT TIP: ON' : null; b.draw(); }); };
   const savedChanged = (t) => { savedTxt = t; redrawPanel(); };
   const procChanged = () => redrawPanel();
-  return { update, buzz, say, setupChanged, curvedChanged, savedChanged, procChanged, onImage: () => { tex.needsUpdate = true; }, monitor, monBar, wristBar, panel };
+  const addPanel = (p, redraw) => panels.push({ p, redraw });
+  const setExitLabel = (t) => { exitLabel = t; bars.forEach((b) => { b.labels.exit = t; b.draw(); }); };
+  return { update, buzz, say, setupChanged, curvedChanged, savedChanged, procChanged, onImage: () => { tex.needsUpdate = true; }, monitor, monBar, wristBar, panel,
+    helpPlane, addPanel, setExitLabel };
 }

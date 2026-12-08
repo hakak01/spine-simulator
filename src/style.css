@@ -82,3 +82,15 @@ button.goto:not(:disabled) { border-color: #2c9a57; }
 
 #tab-setup.caudal .tf-only, #tab-setup.impar .tf-only { display: none; }
 #tab-setup:not(.impar) .impar-only { display: none; }
+
+/* mixed reality (MR): only shown on the Quest Browser (src/mr/mr.js) */
+#mrbutton { position: fixed; top: 10px; left: 150px; width: 130px; padding: 12px 6px; border: 1px solid #fff; border-radius: 4px;
+  background: rgba(0,0,0,0.1); color: #fff; font: normal 13px sans-serif; text-align: center; opacity: 0.5; z-index: 6; min-height: 0; }
+#mrbutton:hover { opacity: 1; }
+#mrbutton[hidden] { display: none; }
+#mr-list { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+#mr-list li { padding-left: 18px; text-indent: -18px; }
+#mr-list li.ok, #mr-note.ok { color: #6fdc8c; }
+#mr-list li.bad, #mr-note.bad { color: #ffb36b; }
+#mr-note { font-size: 12px; min-height: 16px; }
+#mr-help { color: #5d6b7a; font-size: 10px; }

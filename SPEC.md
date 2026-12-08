@@ -1,0 +1,231 @@
+# Mixed reality (MR) mode for TFESI — specification
+
+Plan for adding a mixed reality mode to the spine simulator, for the
+transforaminal (TFESI) block only, on a Meta Quest 3 (Quest Browser, WebXR
+`immersive-ar` with passthrough). Phone mode and VR mode must keep working
+exactly as before.
+
+Status of each part: see `PROGRESS.md`.
+
+## 1. Physical setup (made by the user)
+
+- Thermocol block, about 40 x 30 x 12 cm, with 1-2 cm of soft foam on top, a
+  board under it, taped to a table.
+- Three round stickers on the top:
+  - 1 = head end, near corner (the user's side)
+  - 2 = head end, far corner
+  - 3 = foot end, near corner
+  So 1→3 runs along the long side (head → foot, about 40 cm) and 1→2 runs
+  across the block (near → far, about 30 cm).
+- The "needle" is a knee arthroscopy rod clamped (obliquely) to a Quest
+  controller: the scope rod on the RIGHT controller or the probe rod on the
+  LEFT controller, about 120 mm past the controller. The rod goes through the
+  foam for passive haptics (hand rest, skin entry, tissue resistance).
+- A small dent for pivot calibration.
+
+## 2. Reuse from Kn33-arthos (do not rewrite)
+
+The user's public repo `hakak01/Kn33-arthos` has tested MR code for these same
+rods on the same Quest. Copied files keep their logic; only imports change.
+
+| Kn33-arthos | Here | Notes |
+|---|---|---|
+| `js/calibmath.js` (solvePivot, solveAxis, PIVOT_LIMITS, AXIS_LIMITS) | `src/mr/calibmath.js` | unchanged |
+| `tests/calibmath.test.mjs` | `tests/mr/calibmath.test.mjs` | only the import path default |
+| `js/regmath.js` (fitRigid, errors) | `src/mr/regmath.js` | unchanged |
+| `tests/regmath.test.mjs` | `tests/mr/regmath.test.mjs` | only the import path default |
+| `js/oneeuro.js` (PoseFilter) | `src/mr/oneeuro.js` | unchanged |
+| `js/calibration.js` (Calibrator: tip pivot + rod-spin axis, trigger + A) | `src/mr/calibration.js` | unchanged; it imports `./settings.js`, which is now `src/mr/settings.js` |
+| `js/xr.js` (immersive-ar start: `local-floor`, `anchors`, transparent background) | `src/mr/mr.js` (`enter()`) | same session options |
+| `js/boxmode.js` / `js/registration.js` (Quest persistent anchor save / restore) | `src/mr/` (session 2) | same API calls |
+| `js/probemath.js` `effective()`, `tiltTurn()` | `src/mr/rodmath.js` | needed to read the knee app's probe rod (fine-adjust included) |
+
+## 3. Files
+
+- `src/mr/config.js` — every MR constant, named (lengths in metres unless the
+  name says MM).
+- `src/mr/settings.js` — MR settings in localStorage `spine-mr-settings-v1`,
+  Export / Import JSON. Exports `settings` and `changed()` (the names
+  `calibration.js` expects).
+- `src/mr/rodmath.js` — pure maths (no three.js): read the knee app's rods,
+  tip check, rod length past the controller.
+- `src/mr/blockmath.js` — pure maths (no three.js), session 2-3: block frame
+  from 3 stickers, patient placement and shift, skin match, depth and
+  overshoot, needle-leaves-skin rule.
+- `src/mr/mr.js` — the MR mode: enter / exit, room objects hidden, patient
+  view, screen placement, controller roles, help card, MR panel in the
+  headset, the MR tab on the page, rod calibration and tip check.
+- `tests/mr/*.test.mjs` — Node tests. Run all: `node tests/mr/run.mjs`.
+- `tests/browser/*.cjs` — Playwright checks (the repo files are served by Playwright, no web server):
+  `pagecheck.cjs` (phone / VR / MR pages), `vrsession.cjs` and `mrsession.cjs` (emulated Quest 3 with Meta's
+  IWER: `npm install --no-save iwer@2.9.2` once).
+- Small edits only in `src/xr.js` and `src/main.js` (hooks for MR).
+
+## 4. Frames (coordinates)
+
+- **Room** = WebXR `local-floor` space = three.js scene root. Controllers,
+  the C-arm screen and the panels live here.
+- **Sim world** = the old world of the simulator (patient prone on the virtual
+  table, head toward −X, patient's left toward +Z, metres). The needle, the
+  tissue lookup, the C-arm and the DRR all work in this frame, unchanged.
+- **simRoot** (a three.js group) maps sim world → room. Identity in phone and
+  VR mode. In MR (session 2) it puts the patient on the real block. Rod tip and
+  direction are turned from room into sim world before they drive the needle.
+- **Grip frame** = the controller's WebXR `gripSpace` (three.js
+  `getControllerGrip`). Rod calibration (`tipM`, `axis`) is stored in this
+  frame, in metres, as in the knee app.
+
+## 5. Feature 1: MR session
+
+- "Enter MR" button next to "Enter VR" (top left of the page). Shown only when
+  the browser supports `immersive-ar` and it is the Quest Browser (or the page
+  has `?mr=1`, for testing). Phones see no change.
+- Session: `immersive-ar`, optional features `local-floor` and `anchors`
+  (as Kn33-arthos). Scene background is cleared (transparent), so the real room
+  shows. The virtual floor, table and C-arm model are hidden in MR.
+- "EXIT MR" in the headset: the EXIT button under the screen and on the wrist
+  (press twice, as in VR) and on the MR panel.
+- **Patient view**: HIDDEN (default) / GHOST (skin 25% + bones) / SOLID.
+  Reason: virtual pixels cover the passthrough, so a solid back would hide the
+  hand and the rod. GHOST keeps the anatomy view's inner parts but limits the
+  skin to 25%. SOLID = as in VR (the anatomy views work as usual).
+- **C-arm screen**: starts just beyond the far side of the block, in the line
+  of sight, facing the user (before block calibration: beyond the target on
+  the virtual patient). Still movable: point at it and hold grip.
+- **Needle controller: Right / Left** (setting). The needle controller is the
+  one with the rod. The other one is the C-arm controller.
+  - C-arm controller: stick = rotate / tilt the C-arm; hold trigger + stick =
+    move the C-arm; A or X = SHOT; B or Y = AP / LAT; stick click = LIVE on/off;
+    grip (not pointing at the screen) = next anatomy VIEW.
+  - Needle controller: stick left/right = turn the hub; trigger = inject
+    contrast; stick click = hide / show contrast. Stick up/down does nothing in
+    MR (the rod advances the needle). A/X = "next" during calibration only.
+  - Either controller: point at a button + trigger = press it; point at the
+    screen + hold grip = move the screen.
+  - A help card under the screen shows this for the chosen hands.
+- The C-arm setup panel (left of the screen) works as in VR. The MR panel is on
+  the right of the screen.
+- No needle tray, no marker pen tray in MR.
+
+## 6. Feature 2: Rod calibration (per controller, saved)
+
+- **Import from knee app**: read localStorage `knee-mr-settings-v1` (same
+  origin, hakak01.github.io). READ ONLY: this app never writes that key.
+  - `settings.calib` = the rod on the RIGHT controller, `settings.probe` = the
+    rod on the LEFT controller. If `settings.hands.swap` is true, they are
+    swapped (calib on the LEFT, probe on the RIGHT; see Kn33-arthos
+    `js/hands.js`).
+  - The probe's fine adjust (`adjMM`, `adjDeg`) is applied, as the knee app
+    does (`effective()` in its `js/probemath.js`).
+  - Only rods with a calibrated tip are imported. A rod with no calibrated axis
+    is imported with a warning ("run the rod spin step").
+- **Own calibration** (as in Kn33-arthos `js/calibration.js`, same code):
+  1. Rod tip: tip in the dent, press trigger, swing the controller in a wide
+     cone for about 10 s, trigger again.
+  2. Rod direction: rod through a short tube held still, trigger, twist the rod
+     like a key both ways for about 10 s, trigger.
+  - Trigger = start / stop, A (X on the left controller) = accept / next.
+  - Shows RMS in mm (tip) or degrees (direction) and PASS / FAIL:
+    tip PASS if solvePivot is ok and RMS < `PIVOT_LIMITS.okRmsMM` (3 mm);
+    direction PASS if solveAxis is ok and error < `AXIS_LIMITS.okDeg` (2°).
+  - Only a PASS is saved (a FAIL keeps the old calibration).
+  - While a controller is calibrating, its trigger and A/X go only to the
+    calibration (its laser does not press buttons). Use the other controller
+    for the panel (CANCEL).
+  - Without a PASS, A/X still moves on if a saved calibration exists (it is
+    kept): e.g. keep an imported tip and only redo the rod direction.
+- **Tip check**: tip in the dent, press trigger, rock the controller for 3 s.
+  The tip is solved again from these 3 s (pivot) and compared with the saved
+  tip: "Tip moved N mm from the saved one". Over 3 mm: "Recalibrate".
+  Also shows how far the saved tip wandered while rocking.
+- **Rod length past the controller**: the rod part from the front of the
+  controller to the tip, along the rod, from the calibration
+  (`GRIP_TO_FRONT_M` = 45 mm from the grip centre to the controller front,
+  measured in the knee app on this Quest 3). Warning if it is shorter than the
+  chosen needle (89 mm or 127 mm).
+- A small sphere shows the calibrated tip (and a thin line the rod) on the
+  needle controller, so the user can see that it sits on the real tip.
+
+## 7. Feature 3: Block calibration (saved) — session 2
+
+- Touch stickers 1, 2, 3 with the rod tip + trigger (average 0.5 s of steady
+  frames). Build the block frame: top plane, head direction, the user's side.
+  Warn if the stickers are under 25 cm apart or not at a right angle within
+  10°.
+- Setting "I stand on the patient's: Left / Right side".
+- Place the patient prone at true 1:1 size, spine along the block's long axis,
+  the foramen of the root chosen in the Setup tab over the block centre.
+- "Shift patient" buttons: 2 cm head / foot / left / right (fresh foam). Show
+  the total shift.
+- "Match skin here": touch the foam at the planned entry area; move the patient
+  up/down so the virtual skin at that point is exactly at the foam top. Limit
+  ±60 mm.
+- Save the block with a Quest persistent anchor; restore it on the next MR
+  start. "Check: touch sticker 1" shows the error in mm (pass ≤ 3 mm).
+- All MR settings in localStorage `spine-mr-settings-v1`, Export / Import JSON
+  (done in session 1).
+
+## 8. Feature 4: The rod drives the needle (MR only) — session 3
+
+- No tray and no grip: the needle is always on the rod. Tip = calibrated rod
+  tip, direction = calibrated axis. Smooth this input with PoseFilter (never
+  smooth calibration samples).
+- Feed the existing hand logic in `src/xr.js` and `src/needle.js`. Do not
+  change the needle-rules maths. Skin entry when the real tip crosses the
+  virtual skin. Depth = how far the real tip is past the entry point along the
+  track. Under 15 mm the rod re-aims the needle; deeper, the needle rules apply
+  (lean limit, shaft bend, bevel drift, Needle bend slider). The real rod is
+  straight; drift and bend live only in the virtual needle and show on fluoro.
+- Right-stick advance is off in MR.
+- Bone: keep the bone stop. overshoot = real depth − needle depth. On bone
+  contact: one buzz + tick. If overshoot > 3 mm: red message "Pushing through
+  bone - pull back", buzz at most every 0.5 s. When the real depth comes back
+  under the needle depth, the needle follows the rod again.
+- Real depth more than the needle length: "Needle fully in" and hold.
+- The needle leaves the skin when the real tip is more than 5 mm back above
+  the foam top.
+- Skin marker: if the rod tip rests on the foam (within 3 mm, not entered) when
+  a SHOT is taken, show the rod tip on the image like the marker pen's metal
+  tip (reuse the pen code).
+- Needle controller not tracked (no pose, or `emulatedPosition`): freeze the
+  needle and show "Controller not seen - look at your hands".
+- Debug toggle: real depth, needle depth, overshoot, tracking state,
+  rod-tip-to-foam distance.
+
+## 9. Settings (`spine-mr-settings-v1`)
+
+```
+{ version: 1,
+  needleHand: 'right' | 'left',
+  patientView: 'hidden' | 'ghost' | 'solid',
+  filter: { on, minCutoffHz, beta },          // PoseFilter for the needle controller
+  rods: { right: ROD, left: ROD },             // grip frame, metres
+  // session 2: standSide, block {...}, shift, skin match, anchor
+}
+ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
+        axisErrDeg, twistDeg, offAxisMM, date, source: 'own' | 'knee app' }
+```
+
+## 10. Tests
+
+- Node: `node tests/mr/run.mjs` runs every `tests/mr/*.test.mjs`:
+  copied calibmath and regmath tests, `rodmath` (knee import, tip check, rod
+  length), and from session 2 `blockmath` (block frame from 3 points, patient
+  placement and shift, skin match, depth and overshoot, needle-leaves-skin).
+- Browser: the page still loads in phone mode and VR mode with no console
+  errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
+  (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
+  (`mrsession.cjs`). The emulator marks all controller poses as
+  `emulatedPosition`; only the test clears that flag (the app refuses guessed
+  poses, as the knee app does).
+
+## 11. Sessions
+
+1. SPEC.md, PROGRESS.md, copy the files, Features 1 and 2.
+2. Feature 3.
+3. Feature 4.
+4. Fixes after the user's headset test.
+
+End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
+new files), the "Mixed reality (MR)" section of README.md, run the tests,
+commit, push, update the PR.

@@ -8,6 +8,7 @@ import { Contrast, PATTERNS } from './contrast.js';
 import { Pen } from './pen.js';
 import { Setup } from './setup.js';
 import { SoftTissue, VIEWS } from './softtissue.js';
+import { setupMR } from './mr/mr.js';
 
 const $ = (id) => document.getElementById(id);
 const loading = $('loading');
@@ -37,7 +38,7 @@ function meshGeometry(buf) {
 }
 
 // ---------- 3D scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });   // alpha: MR passthrough (the page looks the same)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 $('view3d').appendChild(renderer.domElement);
@@ -73,7 +74,7 @@ scene.add(carm.model);
 
 // ---------- state ----------
 const state = { answer: true, lastLive: 0, k: 0.012, shots: 0, liveSec: 0, live: false, bones: false, preset: 'AP', level: 'L4-5', dirty: false, lastMove: 0, hq: true };
-let drr, volToWorld, worldToVol, levels = {}, xr = null, needle = null, skinMesh = null, contrast = null, pen = null, setup = null;
+let drr, volToWorld, worldToVol, levels = {}, xr = null, mr = null, needle = null, skinMesh = null, contrast = null, pen = null, setup = null;
 const fcanvas = $('fluoro');
 const fctx = fcanvas.getContext('2d');
 const off = document.createElement('canvas');
@@ -531,13 +532,14 @@ $('n-beam').addEventListener('click', () => {
   if (needle.isDeep()) { hint('Too deep to re-aim. Withdraw to under 15 mm first ("Back to skin").'); return; }
   needle.aim(carm.dir().negate());
 });
-$('n-len').addEventListener('click', () => {
+function toggleNeedleLength() {
   needle.setLength(needle.length === 89 ? 127 : 89);
   $('n-len').textContent = needle.length === 89 ? 'Needle 3.5 in' : 'Needle 5 in';
-});
+}
+$('n-len').addEventListener('click', toggleNeedleLength);
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach((o) => o.classList.toggle('sel', o === b));
-  ['carm', 'needle', 'mark', 'setup'].forEach((t) => $(`tab-${t}`).classList.toggle('hide', b.dataset.tab !== t));
+  ['carm', 'needle', 'mark', 'setup', 'mr'].forEach((t) => $(`tab-${t}`).classList.toggle('hide', b.dataset.tab !== t));
   if (b.dataset.tab !== 'needle') setPlacing(false);
   if (b.dataset.tab !== 'mark') setPenMode(false);
 }));
@@ -720,6 +722,7 @@ function tick() {
   heldTap.forEach((k) => TAP[k][1](dt));
   if (state.setupDirty && now - (state.lastSetup || 0) > 120) { state.lastSetup = now; setupRefresh(); }
   if (xr) xr.update(dt);
+  if (mr) mr.update(dt);
   if (contrast && contrast.anim) { // contrast injection: live fluoro until it settles
     contrast.update(dt);
     state.liveSec += dt;
@@ -809,17 +812,21 @@ async function start() {
     shot();
     state.shots = 0;
     readout();
-    xr = await setupXR(renderer, scene, {
+    const xrCtx = {
       canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, toggleBones, needle,
       injectContrast, toggleHideContrast, clearContrast, pen,
       setProc, setRoute, contrastML, setCurved, setFlex, saveCArm, gotoSavedCArm, carm, setup, setRoot, setSide, setPlate, setTilt, setObl, setAlong, along, setupCentre, setupCheck,
       tray: new THREE.Vector3(0.38, TABLE_TOP + 0.03, MIDLINE_Z + 0.36),
       togglePreset: () => setPreset(state.preset === 'AP' ? 'LAT' : 'AP'),
       onXR: () => {},
-    });
+    };
+    xr = await setupXR(renderer, scene, xrCtx);
+    // mixed reality (Quest Browser only; null elsewhere, so phone and VR are unchanged)
+    mr = await setupMR({ renderer, scene, xr, ctx: xrCtx, room: [floor, table, pad, leg], carmModel: carm.model, soft, needle, setup, toggleNeedleLength });
+    xrCtx.mr = mr;
     savedRefresh();
     loading.classList.add('hide');
-    window.sim = { setProc, setRoute, controls, soft, setView, VIEWS, setFlex, saveCArm, gotoSavedCArm, setCurved, setup, setupCentre, setupCheck, setRoot, setSide, setTilt, setObl, setAlong, xr, pen, setPenMode, skinHit, contrast, injectContrast, toggleHideContrast, clearContrast, needle, tapSkin, placeNeedleAt, setPlacing, renderer, scene, camera, carm, shot, setPreset, goLevel, moveCArm, panCArm, toggleBones, toggleLive, levels, state, makeImage };
+    window.sim = { mr, setProc, setRoute, controls, soft, setView, VIEWS, setFlex, saveCArm, gotoSavedCArm, setCurved, setup, setupCentre, setupCheck, setRoot, setSide, setTilt, setObl, setAlong, xr, pen, setPenMode, skinHit, contrast, injectContrast, toggleHideContrast, clearContrast, needle, tapSkin, placeNeedleAt, setPlacing, renderer, scene, camera, carm, shot, setPreset, goLevel, moveCArm, panCArm, toggleBones, toggleLive, levels, state, makeImage };
   } catch (e) {
     loading.textContent = `Could not start: ${e.message}`;
     console.error(e);

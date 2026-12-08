@@ -19,7 +19,7 @@
 </div>
 
 <div id="dock">
-  <div class="tabs"><button data-tab="carm" class="sel">C-arm</button><button data-tab="needle">Needle</button><button data-tab="mark">Mark</button><button data-tab="setup">Setup</button></div>
+  <div class="tabs"><button data-tab="carm" class="sel">C-arm</button><button data-tab="needle">Needle</button><button data-tab="mark">Mark</button><button data-tab="setup">Setup</button><button data-tab="mr" id="tabbtn-mr" hidden>MR</button></div>
   <div class="tab" id="tab-carm">
     <div class="row">
       <div class="grp"><span class="lbl">Oblique</span><button data-hold="obl-1">◄ R</button><button data-hold="obl1">L ►</button></div>
@@ -104,6 +104,21 @@
     </div>
     <ul id="s-list"></ul>
   </div>
+  <div class="tab hide" id="tab-mr">
+    <div class="row">
+      <div class="grp"><span class="lbl">Needle controller</span><button data-mrhand="right">Right</button><button data-mrhand="left">Left</button></div>
+      <div class="grp"><span class="lbl">Patient view</span><button data-mrview="hidden">Hidden</button><button data-mrview="ghost">Ghost</button><button data-mrview="solid">Solid</button></div>
+    </div>
+    <div class="row">
+      <button id="mr-knee">Import rods from knee app</button>
+      <button id="mr-export">Export MR settings</button>
+      <button id="mr-import">Import MR settings</button>
+      <input type="file" id="mr-file" accept="application/json,.json" hidden>
+    </div>
+    <ul id="mr-list"></ul>
+    <div id="mr-note"></div>
+    <div id="mr-help">Mixed reality (TFESI): the rod on the needle controller is the needle. Rod calibration and tip check are in the headset (MR panel, right of the C-arm screen).</div>
+  </div>
   <div class="row main">
     <button id="shot" class="big">● SHOT</button>
     <button id="live" class="toggle">LIVE</button>
@@ -115,6 +130,7 @@
   <div id="credit">CT: TotalSegmentator dataset, case s0461 (Wasserthal et al., Radiol AI 2023), CC BY 4.0</div>
 </div>
 
+<button id="mrbutton" hidden>ENTER MR</button>
 <div id="loading">Loading…</div>
 <script type="module" src="src/main.js"></script>
 </body>

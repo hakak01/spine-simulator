@@ -19,6 +19,7 @@ Practice fluoroscopy-guided spinal injections on a real CT scan, in a phone brow
 | 11 | Marker pen for the skin entry point | done |
 | – | EXIT VR button inside VR | done |
 | 12 | Show nerve roots | |
+| MR | Mixed reality on Quest 3 (TFESI): a real rod in a foam block is the needle | in progress: MR session + rod calibration done; block calibration and rod-driven needle next (see `PROGRESS.md`) |
 
 ## Use it
 
@@ -81,6 +82,31 @@ Open the GitHub Pages link on your phone or in the Quest 3 browser.
 - C-arm setup panel to the left of the C-arm screen (it moves with the screen): BLOCK button (transforaminal / caudal / ganglion impar), route buttons for the ganglion impar, root and side buttons, sliders for tilt, oblique and position (point and hold the trigger, then move), CENTRE, AP CHECK, LAT CHECK, SHOT, endplate choice, and the same live checklist.
 - EXIT VR and ERASE INK buttons are under the C-arm screen and on your left wrist. Point with the controller and pull the trigger; for EXIT VR press twice (the first press shows "PRESS AGAIN").
 - Point at the screen and hold grip to move the screen.
+
+## Mixed reality (MR)
+
+For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passthrough). A real rod, clamped to a Quest controller, will be the needle: you push it into a foam block on the table and feel the skin and tissue. Plan: `SPEC.md`. Status: `PROGRESS.md`.
+
+**What you need:** a thermocol block (about 40 x 30 x 12 cm) with 1-2 cm of soft foam on top, taped to a table; 3 round stickers on the top (1 = head end, near corner; 2 = head end, far corner; 3 = foot end, near corner); a knee arthroscopy rod clamped to a controller (about 120 mm past the controller); a small dent for the rod calibration.
+
+**Start:** open the page in the Quest Browser and press "ENTER MR" (next to "Enter VR"). The MR tab on the page has the same settings as the headset, plus "Export / Import MR settings" (a JSON file). Phone and VR mode are unchanged. Settings are kept in this browser (`spine-mr-settings-v1`).
+
+**In the headset:**
+- The C-arm screen starts beyond the patient, in front of you. Point at it and hold grip to move it. The MR panel is on its right, the C-arm setup panel on its left. EXIT MR: under the screen, on the wrist, or on the MR panel (press twice).
+- Patient view: HIDDEN (default), GHOST (skin 25 % + bones) or SOLID. Virtual pictures cover the real view, so a solid patient would hide your hand and the rod.
+- "NEEDLE: RIGHT / LEFT HAND": the controller with the rod. The other controller works the C-arm.
+  - Needle controller: stick left/right = turn the hub; trigger = inject contrast; stick click = hide / show contrast. There is no stick advance in MR: the rod moves the needle.
+  - C-arm controller: stick = rotate / tilt the C-arm (hold the trigger: move it); A or X = SHOT; B or Y = AP / LAT; stick click = LIVE; grip = next anatomy view.
+  - The help card under the screen shows this for your choice.
+
+**Rod calibration** (each controller is saved on its own; "ROD ON RIGHT / LEFT CONTROLLER" chooses which one):
+- "FROM KNEE APP" reads the rod calibrations from the knee arthroscopy app (Kn33-arthos) in the same Quest Browser: the scope rod is the right controller and the probe rod the left one (swapped if you swapped the hands there). The knee app's settings are only read, never changed.
+- "CALIBRATE" (as in the knee app): step 1, rest the rod tip in the dent, press the trigger of that controller, swing the controller in a wide cone for about 10 s, press the trigger again. Step 2, put the rod through a short tube held still, trigger, twist the rod like a key both ways for about 10 s, trigger. A (X on the left) = next. You see the error (mm or degrees) and PASS or FAIL; only a PASS is saved. While calibrating, use the other controller for the panel (CANCEL).
+- "TIP CHECK": rest the tip in the dent, press the trigger and rock the controller for 3 s. It shows how far the tip is from the saved one. More than 3 mm: calibrate again (the rod may have moved in its clamp).
+- The panel shows how far the rod sticks out past the controller, and warns if that is shorter than the chosen needle (3.5 in = 89 mm, 5 in = 127 mm).
+- A small green ball shows the calibrated tip on the needle controller (orange: tip known, direction not yet). It should sit on the real rod tip.
+
+Coming next: calibrating the block with the 3 stickers (the patient is then placed on the block at true size), and the rod driving the needle (skin entry, depth, bone stop).
 
 ## How the C-arm image is made
 
@@ -177,11 +203,13 @@ Not in the model: ligamentum flavum, interspinous ligament, small veins outside 
   Wasserthal J, Breit HC, Meyer MT, et al. TotalSegmentator: Robust Segmentation of 104 Anatomic Structures in CT Images. *Radiol Artif Intell.* 2023;5(5):e230024. doi:10.1148/ryai.230024
 - Changes made to the CT (`tools/prepare_ct.py`): CT table and outside air removed; IV contrast removed from the aorta, IVC, iliac vessels and kidneys; cropped from the coccyx to L2; coccyx bone (not its joints) raised by 250 HU, because at 1.5 mm voxels the thin coccyx reads too low (partial volume) and almost vanished on the lateral image; stored as 8-bit (HU = value × 10 − 1000).
 - three.js r170 (MIT licence), in `vendor/three`.
+- MR rod calibration maths, calibration steps and pose smoothing: copied from the author's knee arthroscopy trainer (github.com/hakak01/Kn33-arthos). Smoothing: One Euro filter (Casiez G, Roussel N, Vogel D. CHI 2012, doi:10.1145/2207676.2208639). Rigid fit for the block (session 2): Horn BKP. *J Opt Soc Am A* 1987;4:629-42, doi:10.1364/JOSAA.4.000629.
 
 This is a training aid with one patient's anatomy. It is not a medical device and does not replace supervised training.
 
 ## Files
 
 - `index.html`, `src/` – the app (no build step)
+- `src/mr/` – mixed reality mode (see `SPEC.md`); `tests/mr/` – its Node tests (`node tests/mr/run.mjs`); `tests/browser/` – page and emulated headset checks
 - `data/` – prepared CT, tissue labels and meshes
 - `tools/prepare_ct.py` – rebuilds `data/` from the source dataset (with `tools/spine_anatomy.py`, `tools/soft_tissue.py`, `tools/sacral.py` and `tools/impar.py`)
