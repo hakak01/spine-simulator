@@ -19,7 +19,7 @@ Practice fluoroscopy-guided spinal injections on a real CT scan, in a phone brow
 | 11 | Marker pen for the skin entry point | done |
 | – | EXIT VR button inside VR | done |
 | 12 | Show nerve roots | |
-| MR | Mixed reality on Quest 3 (TFESI): a real rod in a foam block is the needle | in progress: MR session + rod calibration done; block calibration and rod-driven needle next (see `PROGRESS.md`) |
+| MR | Mixed reality on Quest 3 (TFESI): a real rod in a foam block is the needle | in progress: MR session, rod calibration and block calibration done; rod-driven needle next (see `PROGRESS.md`) |
 
 ## Use it
 
@@ -92,7 +92,7 @@ For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passt
 **Start:** open the page in the Quest Browser and press "ENTER MR" (next to "Enter VR"). The MR tab on the page has the same settings as the headset, plus "Export / Import MR settings" (a JSON file). Phone and VR mode are unchanged. Settings are kept in this browser (`spine-mr-settings-v1`).
 
 **In the headset:**
-- The C-arm screen starts beyond the patient, in front of you. Point at it and hold grip to move it. The MR panel is on its right, the C-arm setup panel on its left. EXIT MR: under the screen, on the wrist, or on the MR panel (press twice).
+- The C-arm screen starts beyond the far side of the block (before the block is calibrated: beyond the patient), in front of you. Point at it and hold grip to move it. The MR panel is on its right, the C-arm setup panel on its left. EXIT MR: under the screen, on the wrist, or on the MR panel (press twice).
 - Patient view: HIDDEN (default), GHOST (skin 25 % + bones) or SOLID. Virtual pictures cover the real view, so a solid patient would hide your hand and the rod.
 - "NEEDLE: RIGHT / LEFT HAND": the controller with the rod. The other controller works the C-arm.
   - Needle controller: stick left/right = turn the hub; trigger = inject contrast; stick click = hide / show contrast. There is no stick advance in MR: the rod moves the needle.
@@ -106,7 +106,17 @@ For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passt
 - The panel shows how far the rod sticks out past the controller, and warns if that is shorter than the chosen needle (3.5 in = 89 mm, 5 in = 127 mm).
 - A small green ball shows the calibrated tip on the needle controller (orange: tip known, direction not yet). It should sit on the real rod tip.
 
-Coming next: calibrating the block with the 3 stickers (the patient is then placed on the block at true size), and the rod driving the needle (skin entry, depth, bone stop).
+**Block and patient** (MR panel, BLOCK + PATIENT page; touches use the needle controller's rod tip: rest it, hold still, press its trigger for 0.5 s):
+- "CALIBRATE BLOCK": touch sticker 1, then 2, then 3. The panel shows the block size and the corner angle, and warns if two stickers are under 25 cm apart, the corner is not 90° (± 10°), the top is tilted, or you stand at the far side. A Quest anchor at sticker 1 is saved, so the next MR session finds the block by itself ("Quest anchor: found").
+- The patient lies prone on the block at true size, spine along the long side, with the foramen of the root chosen in the C-arm setup (L3 / L4 / L5, left / right) under the block centre (magenta cross). The skin over the foramen starts at the foam top. A thin outline shows the block top, the sticker numbers and HEAD. "OUTLINE" hides them.
+- "I STAND ON PATIENT'S LEFT / RIGHT": after calibrating it is set from the stickers (head at the sticker 1-2 end). Choose the other side and the patient turns round (head at the sticker 3 end), so you can practise both sides without moving the block.
+- "HEAD / FEET / PT LEFT / PT RIGHT 2 cm": shift the patient on the block to use fresh foam. "NO SHIFT" goes back. The foramen stays at least 4 cm inside the block edges.
+- "MATCH SKIN HERE": rest the rod tip on the foam at the planned entry point (do not push in). The patient moves up or down (at most 6 cm) so the virtual skin there is exactly at the foam top. "RESET SKIN" undoes it.
+- "CHECK STICKER 1": touch sticker 1 again; it shows how far it is from the saved one (PASS at 3 mm or less). Do this at the start of every session, and recalibrate on a FAIL.
+- "USE SAVED": loads the last block if its anchor is not found (the room may have moved: check sticker 1).
+- The MR tab on the page also has the stand side, the shift buttons, "Reset skin match" and "Forget block".
+
+Coming next: the rod driving the needle (skin entry, depth, bone stop).
 
 ## How the C-arm image is made
 

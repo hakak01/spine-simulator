@@ -37,7 +37,8 @@ rods on the same Quest. Copied files keep their logic; only imports change.
 | `js/oneeuro.js` (PoseFilter) | `src/mr/oneeuro.js` | unchanged |
 | `js/calibration.js` (Calibrator: tip pivot + rod-spin axis, trigger + A) | `src/mr/calibration.js` | unchanged; it imports `./settings.js`, which is now `src/mr/settings.js` |
 | `js/xr.js` (immersive-ar start: `local-floor`, `anchors`, transparent background) | `src/mr/mr.js` (`enter()`) | same session options |
-| `js/boxmode.js` / `js/registration.js` (Quest persistent anchor save / restore) | `src/mr/` (session 2) | same API calls |
+| `js/boxmath.js` `Sampler`, `toAnchor`, `fromAnchor`, `dirToAnchor`, `dirFromAnchor` | `src/mr/blockmath.js` (top part, marked) | copied unchanged; their tests copied into `tests/mr/blockmath.test.mjs` |
+| `js/boxmode.js` (Quest persistent anchor: create at a point, `requestPersistentHandle`, `restorePersistentAnchor`, `deletePersistentAnchor`, points stored in the anchor frame, follow when moved > 0.2 mm) | `src/mr/block.js` | same API calls and flow |
 | `js/probemath.js` `effective()`, `tiltTurn()` | `src/mr/rodmath.js` | needed to read the knee app's probe rod (fine-adjust included) |
 
 ## 3. Files
@@ -49,9 +50,12 @@ rods on the same Quest. Copied files keep their logic; only imports change.
   `calibration.js` expects).
 - `src/mr/rodmath.js` — pure maths (no three.js): read the knee app's rods,
   tip check, rod length past the controller.
-- `src/mr/blockmath.js` — pure maths (no three.js), session 2-3: block frame
-  from 3 stickers, patient placement and shift, skin match, depth and
-  overshoot, needle-leaves-skin rule.
+- `src/mr/blockmath.js` — pure maths (no three.js): block frame from 3
+  stickers, patient placement and shift, skin match, sticker check (session 2);
+  depth and overshoot, needle-leaves-skin rule (session 3).
+- `src/mr/block.js` — the block in the headset (session 2): sticker touches,
+  stand side, shift, skin match, sticker 1 check, Quest anchor, block outline,
+  moves `simRoot`. Used by `mr.js` (BLOCK + PATIENT page of the MR panel).
 - `src/mr/mr.js` — the MR mode: enter / exit, room objects hidden, patient
   view, screen placement, controller roles, help card, MR panel in the
   headset, the MR tab on the page, rod calibration and tip check.
@@ -68,9 +72,15 @@ rods on the same Quest. Copied files keep their logic; only imports change.
 - **Sim world** = the old world of the simulator (patient prone on the virtual
   table, head toward −X, patient's left toward +Z, metres). The needle, the
   tissue lookup, the C-arm and the DRR all work in this frame, unchanged.
-- **simRoot** (a three.js group) maps sim world → room. Identity in phone and
-  VR mode. In MR (session 2) it puts the patient on the real block. Rod tip and
-  direction are turned from room into sim world before they drive the needle.
+- **simRoot** (a three.js group, made in `src/main.js`) maps sim world → room.
+  It holds the patient, the needle, the pen and the C-arm model. Identity in
+  phone and VR mode (and in MR before the block is placed). In MR, once the
+  block is known, `block.js` sets it so the patient lies on the real block.
+  Rod tip and direction are turned from room into sim world before they drive
+  the needle (session 3).
+- **Block frame** (`blockFrame`): from the 3 stickers. n = top normal (up),
+  foot = 1 → 3 in the top plane, far = across, near → far (toward sticker 2),
+  centre = middle of the diagonal 2–3.
 - **Grip frame** = the controller's WebXR `gripSpace` (three.js
   `getControllerGrip`). Rod calibration (`tipM`, `axis`) is stored in this
   frame, in metres, as in the knee app.
@@ -146,22 +156,63 @@ rods on the same Quest. Copied files keep their logic; only imports change.
 - A small sphere shows the calibrated tip (and a thin line the rod) on the
   needle controller, so the user can see that it sits on the real tip.
 
-## 7. Feature 3: Block calibration (saved) — session 2
+## 7. Feature 3: Block calibration (saved) — session 2 (done)
 
-- Touch stickers 1, 2, 3 with the rod tip + trigger (average 0.5 s of steady
-  frames). Build the block frame: top plane, head direction, the user's side.
-  Warn if the stickers are under 25 cm apart or not at a right angle within
-  10°.
-- Setting "I stand on the patient's: Left / Right side".
-- Place the patient prone at true 1:1 size, spine along the block's long axis,
-  the foramen of the root chosen in the Setup tab over the block centre.
-- "Shift patient" buttons: 2 cm head / foot / left / right (fresh foam). Show
-  the total shift.
-- "Match skin here": touch the foam at the planned entry area; move the patient
-  up/down so the virtual skin at that point is exactly at the foam top. Limit
-  ±60 mm.
-- Save the block with a Quest persistent anchor; restore it on the next MR
-  start. "Check: touch sticker 1" shows the error in mm (pass ≤ 3 mm).
+All on the MR panel's BLOCK + PATIENT page (the RODS page has the rod
+calibration). Touches use the NEEDLE controller's calibrated rod tip: rest it,
+hold still, press that controller's trigger; 0.5 s of frames are averaged and
+the tip must stay within 3 mm (`Sampler`, as Kn33-arthos), else "touch again".
+While a touch runs, that controller's trigger and A/X go only to it (A/X or
+CANCEL on the other controller stops it), like the rod calibration.
+
+- **CALIBRATE BLOCK**: touch stickers 1, 2, 3. Block frame as in section 4.
+  Warnings (orange, the block is still saved): stickers 1-2 or 1-3 under 25 cm
+  apart; the corner at sticker 1 not 90° within 10°; the top tilted more than
+  15° (a wrong touch); the headset at the far side. Stickers on one line: not
+  saved, start again at sticker 1. A new calibration is saved at once
+  (`spine-mr-settings-v1`) and gets a new Quest anchor; the last sticker check
+  is cleared; shift and skin match are kept (same foam).
+- **Stand side**: "I STAND ON PATIENT'S LEFT / RIGHT". The stickers fix the
+  head end (1-2) and the user's side (near: 1 and 3), so they already say on
+  which side of the patient the user stands (`naturalSide`); a calibration sets
+  the setting to it. If the user picks the other side, the patient is turned
+  round (head at the sticker 3 end), so both sides can be practised without
+  moving the block. The panel says which end the head is at.
+- **Patient placement** (`placement`): prone, true 1:1 size (rigid, no
+  mirror), spine along the long side, back up = top normal, patient's left =
+  foot × up. The foramen of the root and side chosen in the C-arm setup is
+  under the block centre (+ shift). Height: the skin straight over the
+  foramen sits on the block top (found by stepping down through the CT tissue,
+  1 mm then 0.1 mm), plus the skin match lift. Changing the root or side in
+  the setup moves the patient so the new foramen is under the centre.
+- **Shift**: HEAD / FEET / PT LEFT / PT RIGHT 2 cm, NO SHIFT. Stored as
+  `shiftMM = [toward the head, toward the patient's left]`; the foramen stays
+  at least 4 cm inside the block edges ("Edge of the block" message).
+- **MATCH SKIN HERE**: touch the foam at the planned entry (tip resting, not
+  pushed in). The skin top of the patient straight under / over that point is
+  found; the patient moves along the top normal so that skin point is exactly
+  at the touched point. Stored as `skin.liftMM` (+ = up) relative to the
+  default height, limit ±60 mm (clamped, orange message). The lift is kept for
+  shifts and root changes (the panel says where it was matched). RESET SKIN.
+- **Quest anchor** (as Kn33-arthos `boxmode.js`): after a calibration an
+  anchor is made at sticker 1 (`frame.createAnchor`, identity orientation),
+  saved with `requestPersistentHandle` (id in `block.anchorId`), and on its
+  first pose the 3 stickers are stored in its frame (`block.rel`). Next MR
+  session: `restorePersistentAnchor(id)`; when found, the block is rebuilt from
+  the anchor and followed when it moves more than 0.2 mm. Room positions from
+  an earlier session are not trusted: until the anchor is found there is no
+  block (the patient waits in the virtual room). USE SAVED loads the saved
+  room positions anyway (then CHECK STICKER 1). A new calibration deletes the
+  old anchor.
+- **CHECK STICKER 1**: touch sticker 1; distance to the saved one in mm, PASS
+  at ≤ 3 mm, else "calibrate again". Saved (`block.check`).
+- **Outline** (OUTLINE toggles it): the block top as a thin line, a coloured
+  ball and number at each sticker, HEAD at the head end, a magenta cross over
+  the foramen. During the calibration only the touched stickers show.
+- **C-arm screen**: once the block is known, it is placed beyond the far side
+  (block half width + 20 cm), 45 cm above the top, facing the user.
+- **Page (MR tab)**: stand side, shift buttons, Reset skin match, Forget block
+  (also deletes the anchor), and the block lines under the rod lines.
 - All MR settings in localStorage `spine-mr-settings-v1`, Export / Import JSON
   (done in session 1).
 
@@ -200,7 +251,13 @@ rods on the same Quest. Copied files keep their logic; only imports change.
   patientView: 'hidden' | 'ghost' | 'solid',
   filter: { on, minCutoffHz, beta },          // PoseFilter for the needle controller
   rods: { right: ROD, left: ROD },             // grip frame, metres
-  // session 2: standSide, block {...}, shift, skin match, anchor
+  standSide: 'left' | 'right',                 // I stand on the patient's left / right side
+  showOutline: true,                           // block outline in the room
+  block: { has, p1[3], p2[3], p3[3], date,      // stickers, room (local-floor) at calibration, metres
+           anchorId, relHas, rel: { p1, p2, p3 },   // Quest anchor at sticker 1; stickers in its frame
+           check: { has, mm, pass, date } },    // last "Check: touch sticker 1"
+  shiftMM: [towardHead, towardPatientLeft],
+  skin: { has, liftMM, root, side, date },     // Match skin here: patient up (+) / down (-) from the default
 }
 ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
         axisErrDeg, twistDeg, offAxisMM, date, source: 'own' | 'knee app' }
@@ -210,19 +267,28 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
 
 - Node: `node tests/mr/run.mjs` runs every `tests/mr/*.test.mjs`:
   copied calibmath and regmath tests, `rodmath` (knee import, tip check, rod
-  length), and from session 2 `blockmath` (block frame from 3 points, patient
-  placement and shift, skin match, depth and overshoot, needle-leaves-skin).
+  length), `blockmath` (copied anchor + Sampler checks, block frame from 3
+  points and its warnings, stand side, patient placement (rigid, true size,
+  foramen under the centre, skin on the top), shift and its limit, skin match
+  and its limit, sticker check; session 3 adds depth and overshoot,
+  needle-leaves-skin).
 - Browser: the page still loads in phone mode and VR mode with no console
   errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
   (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
-  (`mrsession.cjs`). The emulator marks all controller poses as
-  `emulatedPosition`; only the test clears that flag (the app refuses guessed
-  poses, as the knee app does).
+  (`mrsession.cjs`: session, roles, rod calibration, tip check, block
+  calibration, placement, shift, stand side, skin match, sticker check,
+  screenshot looking down at the block, exit, anchor restore in the next
+  session). Two test-only patches: the emulator marks all controller poses as
+  `emulatedPosition`, so the test clears that flag (the app refuses guessed
+  poses, as the knee app does); and the plain-http test page has no
+  `crypto.randomUUID`, which the emulator's persistent anchors need, so the
+  test adds one. `tipWorld()` needs the XR frame: a test computes the tip from
+  the three.js grip object instead.
 
 ## 11. Sessions
 
 1. SPEC.md, PROGRESS.md, copy the files, Features 1 and 2.
-2. Feature 3.
+2. Feature 3 (done).
 3. Feature 4.
 4. Fixes after the user's headset test.
 

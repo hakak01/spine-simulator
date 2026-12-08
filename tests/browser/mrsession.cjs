@@ -1,4 +1,5 @@
-// Emulated Quest 3 MR session (Meta's IWER): enter MR, controller roles, rod calibration (pivot + spin), tip check, exit.
+// Emulated Quest 3 MR session (Meta's IWER): enter MR, controller roles, rod calibration (pivot + spin), tip check,
+// block calibration (stickers, shift, stand side, skin match, sticker 1 check), exit, anchor restore in the next session.
 // Setup once: npm install --no-save iwer@2.9.2      Run: node tests/browser/mrsession.cjs   (about 1 minute)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -39,7 +40,10 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     // TEST ONLY: the emulator marks every controller pose as emulatedPosition (no real 6-DoF tracking). A real Quest 3
     // reports tracked controllers as emulatedPosition = false, so make the emulator say so too.
     const gp = XRFrame.prototype.getPose;
-    XRFrame.prototype.getPose = function (...a) { const p = gp.apply(this, a); if (p) Object.defineProperty(p, 'emulatedPosition', { value: false }); return p; };`);
+    XRFrame.prototype.getPose = function (...a) { const p = gp.apply(this, a); if (p) Object.defineProperty(p, 'emulatedPosition', { value: false }); return p; };
+    // TEST ONLY: the emulator's persistent anchors use crypto.randomUUID, which a plain-http test page does not have
+    // (the real app runs on https, where it exists).
+    if (!crypto.randomUUID) crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> (c / 4)).toString(16));`);
   await page.addInitScript(HELPERS);
   await page.goto('http://app.test/index.html?mr=1');
   await page.waitForFunction(() => document.getElementById('loading').classList.contains('hide'), null, { timeout: 180000 });
@@ -143,6 +147,100 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   await page.waitForTimeout(400);
   await page.evaluate(() => cancelAnimationFrame(window.__did));
 
+  // ---------- block calibration (session 2): touch stickers 1, 2, 3 with the RIGHT rod tip ----------
+  // Block 40 x 30 cm, top at y = 0.85, in front of the user (headset near the origin, looking -z); head end on the user's left.
+  const S1 = [-0.2, 0.85, -0.3], S2 = [-0.2, 0.85, -0.6], S3 = [0.2, 0.85, -0.3], CEN = [0, 0.85, -0.45];
+  await page.evaluate(() => {   // tip offset at a fixed controller orientation: then a translation puts the tip anywhere
+    window.__base = Q.aa([1, 0, 0], -Math.PI / 2); window.__p0 = [0.3, 1.1, -0.3];
+    drive(() => setPose('right', window.__p0, window.__base));
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {   // from the three.js grip (tipWorld() needs the XR frame, which page.evaluate is not in)
+    const m = window.sim.mr, g = m.ctrl.find((c) => c.source && c.source.handedness === 'right').g;
+    window.__t0 = new g.position.constructor().fromArray(m.rodOf('right').tipM).applyQuaternion(g.quaternion).add(g.position).toArray();
+  });
+  const touch = async (S, wait = 1000) => {
+    await page.evaluate((S) => { const P = window.__p0.map((v, i) => v + S[i] - window.__t0[i]); drive(() => setPose('right', P, window.__base)); }, S);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => tap('right', 'trigger'));
+    await page.waitForTimeout(wait);
+  };
+  await page.evaluate(() => { window.sim.mr.page = 'block'; window.sim.mr.startBlock('cal'); });
+  r = await step('block start', () => ({ cal: window.sim.mr.cal, job: window.sim.mr.block.job && window.sim.mr.block.job.kind }));
+  ok(r.cal && r.cal.kind === 'block' && r.job === 's1', 'CALIBRATE BLOCK: asks for sticker 1, the needle controller trigger is captured');
+  await touch(S1); await touch(S2); await touch(S3);
+  r = await step('block', () => {
+    const m = window.sim.mr, B = m.block, f = B.frame, s = window.sim, v = s.setup.targetWorld().applyMatrix4(s.simRoot.matrixWorld);
+    const T = s.needle.tissue, sim = s.setup.targetWorld(); let y = sim.y + 0.25; while (y > sim.y && !T.inBody(sim.clone().setY(y))) y -= 0.0005;
+    const skin = sim.clone().setY(y).applyMatrix4(s.simRoot.matrixWorld);
+    const head = s.setup.targetWorld().add(new s.simRoot.position.constructor(-0.3, 0, 0)).applyMatrix4(s.simRoot.matrixWorld);
+    const saved = JSON.parse(localStorage.getItem('spine-mr-settings-v1')).block;
+    return { cal: m.cal, has: saved.has, centre: f && f.centre, len: f && f.lengthM, wid: f && f.widthM, warn: f && f.warn, side: s.mr.block.P && window.sim.mr.block.P.headAt12,
+      stand: JSON.parse(localStorage.getItem('spine-mr-settings-v1')).standSide, target: v.toArray(), skin: skin.toArray(), head: head.toArray(),
+      mon: m.xr.monitor.position.toArray(), outline: B.group.visible, lines: m.panelLines().map((l) => l.text).slice(0, 4) };
+  });
+  const near = (a, b, t) => a.every((x, i) => Math.abs(x - b[i]) <= t);
+  ok(r.cal === null && r.has && near(r.centre, CEN, 0.001) && Math.abs(r.len - 0.4) < 0.002 && Math.abs(r.wid - 0.3) < 0.002 && !r.warn.length,
+    `block saved: 40 x 30 cm, centre ${r.centre && r.centre.map((x) => x.toFixed(3))}, no warnings`);
+  ok(r.stand === 'left' && r.side === true, 'stickers say: the user stands on the patient\'s LEFT side, head at the 1-2 end');
+  ok(Math.abs(r.target[0] - CEN[0]) < 0.001 && Math.abs(r.target[2] - CEN[2]) < 0.001, `patient placed: foramen under the block centre (${r.target.map((x) => x.toFixed(3))})`);
+  ok(Math.abs(r.skin[1] - 0.85) < 0.002, `skin over the foramen at the foam top (y ${r.skin[1].toFixed(4)})`);
+  ok(r.head[0] < -0.29, 'the patient\'s head lies toward stickers 1-2');
+  ok(r.mon[2] < -0.75 && r.mon[1] > 1.2 && r.mon[1] < 1.35, `C-arm screen beyond the far side of the block (${r.mon.map((x) => x.toFixed(2))})`);
+  ok(r.outline, 'block outline shown in the room');
+  await page.waitForTimeout(600);
+  r = await step('anchor', () => { const b = JSON.parse(localStorage.getItem('spine-mr-settings-v1')).block; return { id: b.anchorId, rel: b.relHas, state: window.sim.mr.block.anchorState }; });
+  ok(r.rel && !!r.id, `Quest anchor made at sticker 1 and saved (${r.state})`);
+
+  // shift and stand side
+  const tgt = () => page.evaluate(() => window.sim.setup.targetWorld().applyMatrix4(window.sim.simRoot.matrixWorld).toArray());
+  await page.evaluate(() => window.sim.mr.block.shift(20, 0)); await page.waitForTimeout(200);
+  let t = await tgt();
+  ok(Math.abs(t[0] - (CEN[0] - 0.02)) < 0.001 && Math.abs(t[2] - CEN[2]) < 0.001, 'shift HEAD 2 cm: the foramen moves 2 cm toward the head end');
+  await page.evaluate(() => window.sim.mr.block.shift(0, -20)); await page.waitForTimeout(200);
+  t = await tgt();
+  ok(Math.abs(t[2] - (CEN[2] - 0.02)) < 0.001, 'shift PT RIGHT 2 cm: away from the user (the patient\'s right is the far side)');
+  await page.evaluate(() => window.sim.mr.block.shift(null, null)); await page.waitForTimeout(200);
+  t = await tgt();
+  ok(near(t, [CEN[0], t[1], CEN[2]], 0.001), 'NO SHIFT: back to the centre');
+  await page.evaluate(() => window.sim.mr.block.setStand('right')); await page.waitForTimeout(200);
+  r = await step('stand right', () => { const s = window.sim; return { head: s.setup.targetWorld().add(new s.simRoot.position.constructor(-0.3, 0, 0)).applyMatrix4(s.simRoot.matrixWorld).toArray(),
+    at12: s.mr.block.P.headAt12 }; });
+  ok(!r.at12 && r.head[0] > 0.29, 'I STAND ON PATIENT\'S RIGHT: the patient turns round, head at the sticker 3 end');
+  await page.evaluate(() => window.sim.mr.block.setStand('left')); await page.waitForTimeout(200);
+
+  // match skin: the foam is 8 mm higher at the entry (6 cm to the patient's left of the foramen = toward the user)
+  const ENTRY = [CEN[0], 0.858, CEN[2] + 0.06];
+  const skinAt = () => page.evaluate((E) => {
+    const s = window.sim, inv = s.simRoot.matrixWorld.clone().invert(), V = s.simRoot.position.constructor;
+    const q = new V(...E).applyMatrix4(inv), T = s.needle.tissue; let y = q.y + 0.1; while (y > q.y - 0.1 && !T.inBody(q.clone().setY(y))) y -= 0.0002;
+    return q.clone().setY(y).applyMatrix4(s.simRoot.matrixWorld).toArray();
+  }, ENTRY);
+  const before = await skinAt();
+  await page.evaluate(() => window.sim.mr.startBlock('skin'));
+  await touch(ENTRY);
+  const after = await skinAt();
+  r = await step('skin', () => ({ skin: JSON.parse(localStorage.getItem('spine-mr-settings-v1')).skin, msg: window.sim.mr.block.msg }));
+  ok(r.skin.has && Math.abs(after[1] - ENTRY[1]) < 0.0015, `MATCH SKIN: skin at the touched point ${((before[1] - ENTRY[1]) * 1000).toFixed(1)} mm -> ${((after[1] - ENTRY[1]) * 1000).toFixed(1)} mm from the foam (lift ${r.skin.liftMM} mm)`);
+
+  // check sticker 1: 2 mm off -> PASS
+  await page.evaluate(() => window.sim.mr.startBlock('check'));
+  await touch([S1[0] + 0.002, S1[1], S1[2]]);
+  r = await step('check', () => JSON.parse(localStorage.getItem('spine-mr-settings-v1')).block.check);
+  ok(r.has && r.pass && Math.abs(r.mm - 2) < 0.3, `CHECK STICKER 1: ${r.mm} mm -> PASS`);
+  await page.evaluate(() => window.sim.mr.setPatientView('ghost')); await page.waitForTimeout(200);
+  const pngB = await page.evaluate(() => { const m = window.sim.mr; m.drawPanel(); return m.panel.cv.toDataURL(); });
+  fs.writeFileSync(OUT + 'mr-panel-block.png', Buffer.from(pngB.split(',')[1], 'base64'));
+  await page.evaluate(() => {   // look down at the block: patient (GHOST), outline, sticker numbers, HEAD, magenta cross
+    const d = window.__xrd; window.__head = [[d.position.x, d.position.y, d.position.z], [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w]];
+    d.position.set(0, 1.35, 0.05); d.quaternion.set(...Q.aa([1, 0, 0], -50 * Math.PI / 180));
+    drive(() => setPose('right', [0.35, 0.95, -0.2], window.__base));
+  });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: OUT + 'mr-block-view.png' });
+  await page.evaluate(() => { const d = window.__xrd; d.position.set(...window.__head[0]); d.quaternion.set(...window.__head[1]); });
+  await page.evaluate(() => { window.sim.mr.setPatientView('hidden'); window.sim.mr.page = 'rod'; cancelAnimationFrame(window.__did); });
+
   // ---------- needle on the LEFT: roles swap ----------
   await page.evaluate(() => window.sim.mr.setNeedleHand('left'));
   const s1 = await page.evaluate(() => window.sim.state.shots);
@@ -158,6 +256,18 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     mrBtn: !document.getElementById('mrbutton').hidden }; });
   ok(!r.presenting && !r.active && r.bg && !r.panelOn && r.patient && !r.after && r.mrBtn, 'MR exit restores the page (background, patient, panel, button)');
   ok(Math.abs(r.mon[0] + 0.45) < 1e-6 && Math.abs(r.mon[2] + 1.05) < 1e-6, 'VR screen position restored after MR');
+  r = await step('simRoot', () => ({ p: window.sim.simRoot.position.toArray(), q: window.sim.simRoot.quaternion.toArray() }));
+  ok(r.p.every((x) => x === 0) && r.q[3] === 1, 'after MR the patient is back in the virtual room (simRoot identity)');
+
+  // ---------- next MR session: the block comes back by its Quest anchor ----------
+  await page.evaluate(() => window.sim.mr.enter());
+  await page.waitForTimeout(2000);
+  r = await step('anchor restore', () => { const B = window.sim.mr.block; return { state: B.anchorState, source: B.source, centre: B.frame && B.frame.centre,
+    target: window.sim.setup.targetWorld().applyMatrix4(window.sim.simRoot.matrixWorld).toArray() }; });
+  ok(r.source === 'anchor' && r.centre && near(r.centre, CEN, 0.001), `next session: block found by its Quest anchor (${r.state})`);
+  ok(Math.abs(r.target[0] - CEN[0]) < 0.001 && Math.abs(r.target[2] - CEN[2]) < 0.001, 'next session: patient back on the block');
+  await page.evaluate(() => window.sim.mr.exit());
+  await page.waitForTimeout(800);
   console.log('console errors/warnings:', errs.length ? errs : 'none');
   if (errs.length) process.exitCode = 1;
   await browser.close();

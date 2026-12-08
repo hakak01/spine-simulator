@@ -55,3 +55,28 @@ export const FILTER_DEFAULT = { on: true, minCutoffHz: 1.5, beta: 20 };
 // ---------- haptics ----------
 export const BUZZ_CLICK = [0.6, 80];                     // [strength 0..1, ms] start / stop recording
 export const BUZZ_DONE = [1, 150];
+
+// ---------- block calibration (session 2, SPEC.md feature 3) ----------
+// Stickers on the block top: 1 = head end near corner, 2 = head end far corner, 3 = foot end near corner.
+export const TOUCH_SAMPLE_S = 0.5;                       // touch a sticker / the foam: average this long (Kn33-arthos Sampler)
+export const TOUCH_MAX_SPREAD_M = 0.003;                 // ... the tip must stay within 3 mm, or touch again
+export const STICKER_MIN_APART_M = 0.25;                 // warn if 1-2 or 1-3 are closer than this
+export const STICKER_ANGLE_TOL_DEG = 10;                 // warn if the corner at sticker 1 is not 90° within this
+export const BLOCK_TILT_WARN_DEG = 15;                   // warn if the block top is tilted more than this (wrong touch?)
+export const STICKER_CHECK_PASS_MM = 3;                  // "Check: touch sticker 1": pass at or under this
+export const ANCHOR_FOLLOW_M = 0.0002;                   // follow the Quest anchor when it moved more than 0.2 mm (Kn33-arthos)
+
+// ---------- patient on the block ----------
+export const SHIFT_STEP_MM = 20;                         // "Shift patient" buttons: 2 cm (fresh foam)
+export const SHIFT_EDGE_MARGIN_M = 0.04;                 // the foramen stays at least this far inside the block edges
+export const SKIN_MATCH_LIMIT_MM = 60;                   // "Match skin here" moves the patient up / down at most this much
+export const SKIN_SCAN_ABOVE_M = 0.25;                   // skin search: from this far above the foramen ...
+export const SKIN_SCAN_BELOW_M = 0.05;                   // ... down to this far below it (sim world, vertical)
+export const SKIN_SCAN_STEP_M = 0.001;                   // 1 mm steps, then refined to 0.1 mm
+
+// ---------- block outline in the room ----------
+export const OUTLINE_LIFT_M = 0.002;                     // outline drawn this far above the block top (no flicker)
+export const STICKER_BALL_RADIUS_M = 0.005;
+export const STICKER_COLORS = [0x3fe07a, 0x4fc3ff, 0xffa64d];   // sticker 1, 2, 3
+export const TARGET_CROSS_M = 0.02;                      // magenta cross over the foramen: arm length
+export const LABEL_SIZE_M = 0.03;                        // sticker number / HEAD label height

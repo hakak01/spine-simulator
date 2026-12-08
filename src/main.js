@@ -69,8 +69,11 @@ scene.add(table, pad, leg);
 const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a58a, roughness: 0.75 });
 const boneMat = new THREE.MeshStandardMaterial({ color: 0xefe6d0, roughness: 0.55 });
 
+// sim world -> room: identity in phone and VR; in MR it puts the patient on the real block (src/mr/block.js)
+const simRoot = new THREE.Group();
+scene.add(simRoot);
 const carm = new CArm();
-scene.add(carm.model);
+simRoot.add(carm.model);
 
 // ---------- state ----------
 const state = { answer: true, lastLive: 0, k: 0.012, shots: 0, liveSec: 0, live: false, bones: false, preset: 'AP', level: 'L4-5', dirty: false, lastMove: 0, hq: true };
@@ -775,7 +778,7 @@ async function start() {
     patient.add(skinMesh, boneMesh);
     soft = new SoftTissue(patient, skinMat, boneMesh);
     soft.load(meta, fetchBin, meshGeometry).catch((e) => console.warn('soft tissue', e));
-    scene.add(patient);
+    simRoot.add(patient);
     patient.updateMatrixWorld(true);
 
     needle = new Needle(new Tissue(ct, labels, meta, worldToVol));
@@ -788,8 +791,8 @@ async function start() {
     setup.classify = (tw) => contrast.classify(tw, { boneContact: needle.boneContact });
     pen = new Pen(needle.tissue);
     pen.onChange = penMoved;
-    scene.add(pen.model, pen.ink);
-    scene.add(needle.model);
+    simRoot.add(pen.model, pen.ink);
+    simRoot.add(needle.model);
 
     const W = (p) => new THREE.Vector3(...p).applyMatrix4(volToWorld);
     levels = {
@@ -822,11 +825,11 @@ async function start() {
     };
     xr = await setupXR(renderer, scene, xrCtx);
     // mixed reality (Quest Browser only; null elsewhere, so phone and VR are unchanged)
-    mr = await setupMR({ renderer, scene, xr, ctx: xrCtx, room: [floor, table, pad, leg], carmModel: carm.model, soft, needle, setup, toggleNeedleLength });
+    mr = await setupMR({ renderer, scene, xr, ctx: xrCtx, room: [floor, table, pad, leg], carmModel: carm.model, soft, needle, setup, toggleNeedleLength, simRoot });
     xrCtx.mr = mr;
     savedRefresh();
     loading.classList.add('hide');
-    window.sim = { mr, setProc, setRoute, controls, soft, setView, VIEWS, setFlex, saveCArm, gotoSavedCArm, setCurved, setup, setupCentre, setupCheck, setRoot, setSide, setTilt, setObl, setAlong, xr, pen, setPenMode, skinHit, contrast, injectContrast, toggleHideContrast, clearContrast, needle, tapSkin, placeNeedleAt, setPlacing, renderer, scene, camera, carm, shot, setPreset, goLevel, moveCArm, panCArm, toggleBones, toggleLive, levels, state, makeImage };
+    window.sim = { mr, simRoot, setProc, setRoute, controls, soft, setView, VIEWS, setFlex, saveCArm, gotoSavedCArm, setCurved, setup, setupCentre, setupCheck, setRoot, setSide, setTilt, setObl, setAlong, xr, pen, setPenMode, skinHit, contrast, injectContrast, toggleHideContrast, clearContrast, needle, tapSkin, placeNeedleAt, setPlacing, renderer, scene, camera, carm, shot, setPreset, goLevel, moveCArm, panCArm, toggleBones, toggleLive, levels, state, makeImage };
   } catch (e) {
     loading.textContent = `Could not start: ${e.message}`;
     console.error(e);

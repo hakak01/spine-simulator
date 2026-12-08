@@ -2,6 +2,7 @@
 // Session 1 (SPEC.md features 1 and 2): enter / exit, patient view, C-arm screen placement, controller roles by the
 // "needle controller" setting, help card, MR panel (right of the C-arm screen), MR tab on the page, rod calibration
 // (own, with the copied Kn33-arthos Calibrator, or imported from the knee app) and the tip check.
+// Session 2 (feature 3): the block and the patient on it are in block.js; this file adds its panel page and page buttons.
 // Phone and VR mode do not use anything here: setupMR returns null when MR is not offered.
 import * as THREE from 'three';
 import { VRPanel } from '../vrpanel.js';
@@ -10,6 +11,7 @@ import { settings, changed, onChange, exportJSON, importJSON } from './settings.
 import { Calibrator, rowMajor } from './calibration.js';
 import { PIVOT_LIMITS, AXIS_LIMITS, swingDegFromMean } from './calibmath.js';
 import { kneeRods, rodPastFrontMM, tipCheck } from './rodmath.js';
+import { Block } from './block.js';
 
 const HANDS = ['right', 'left'];
 const UPPER = (h) => h.toUpperCase();
@@ -31,7 +33,7 @@ export async function mrAvailable() {
 
 /**
  * o = { renderer, scene, xr (from setupXR), ctx (the setupXR context: shot, moveCArm, ...), room: [objects hidden in MR],
- *       carmModel, soft (SoftTissue), needle, setup, toggleNeedleLength }
+ *       carmModel, soft (SoftTissue), needle, setup, toggleNeedleLength, simRoot (sim world -> room group) }
  * Returns the MR object, or null if MR is not offered here.
  */
 export async function setupMR(o) {
@@ -47,6 +49,7 @@ class MRMode {
     this.calHand = settings.needleHand;   // which controller's rod the calibration buttons act on
     this.note = null;          // last message on the panel: { ok, text }
     this.dirty = true; this.lastDraw = 0; this.placeIn = 0; this.exitArmed = -1e9; this.helpOn = true;
+    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient)
     // controllers: our own listeners on the same three.js objects that src/xr.js uses
     this.ctrl = [0, 1].map((i) => {
       const s = { c: o.renderer.xr.getController(i), g: o.renderer.xr.getControllerGrip(i), source: null };
@@ -55,6 +58,7 @@ class MRMode {
       return s;
     });
     this.buildMarkers();
+    this.block = new Block(this);
     this.buildHelp();
     this.buildPanel();
     this.buildPage();
@@ -130,6 +134,7 @@ class MRMode {
     xr.setExitLabel('EXIT MR');
     this.calHand = settings.needleHand;
     this.placeIn = 8;                                 // wait until the headset pose is known, then place the screen
+    this.block.sessionStart(this.renderer.xr.getSession());
     this.applyView();
     this.placeWrist();
     this.dirty = true;
@@ -140,6 +145,7 @@ class MRMode {
     const { scene, xr } = this, s = this.saved;
     this.on = false;
     this.cal = null;
+    this.block.sessionEnd();                          // simRoot back to identity
     scene.background = s.bg;
     this.room.forEach((r, i) => { r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
@@ -196,18 +202,21 @@ class MRMode {
 
   // ---------- C-arm screen: just beyond the far side of the block, facing the user ----------
   placeMonitor(head) {
-    // Before the block is calibrated (session 2), the "block" is the skin over the TFESI target on the virtual patient.
+    const m = this.xr.monitor;
+    if (m.parent !== this.scene) return;              // being carried by a controller
+    if (this.block.monitorSpot(m.position)) { m.lookAt(head); return; }
+    // No block yet: the "block" is the skin over the TFESI target on the virtual patient.
     const target = this.setup.targetWorld(), top = target.clone(), T = this.needle.tissue;
     for (let i = 0; i < 400 && T.inBody(top); i++) top.y += 0.001;
     const far = new THREE.Vector3(target.x - head.x, 0, target.z - head.z);
     if (far.lengthSq() < 1e-6) far.set(0, 0, -1);
     far.normalize();
-    const m = this.xr.monitor;
-    if (m.parent !== this.scene) return;              // being carried by a controller
     m.position.copy(top).addScaledVector(far, C.BLOCK_HALF_WIDTH_M + C.MONITOR_BEYOND_FAR_EDGE_M);
     m.position.y = top.y + C.MONITOR_SCREEN_ABOVE_TOP_M - C.MONITOR_SCREEN_Y_IN_GROUP_M;
     m.lookAt(head);
   }
+
+  placeMonitorNow() { const hp = this.headPos(); if (hp) this.placeMonitor(hp); else this.placeIn = 5; }
 
   headPos() {
     const fr = this.renderer.xr.getFrame(), ref = this.renderer.xr.getReferenceSpace();
@@ -307,7 +316,11 @@ class MRMode {
     this.note = null; this.dirty = true;
   }
 
+  /** Block touches (block.js): 'cal' (stickers 1-2-3), 'check' (sticker 1), 'skin' (match skin here). */
+  startBlock(kind) { if (this.block.start(kind)) { this.cal = { kind: 'block', hand: this.block.job.hand }; this.dirty = true; } }
+
   cancelCal() {
+    if (this.cal && this.cal.kind === 'block') this.block.cancel();
     if (this.cal && this.cal.kind === 'calib' && this.cal.c.isRecording()) this.cal.c.phase = 'ready';
     this.cal = null; this.dirty = true;
   }
@@ -315,6 +328,7 @@ class MRMode {
   calTrigger() {
     const cal = this.cal;
     if (!cal) return;
+    if (cal.kind === 'block') { this.block.trigger(performance.now() / 1000); return; }
     if (cal.kind === 'calib') { cal.c.trigger(); this.checkCal(); return; }
     if (cal.phase === 'rec') { this.stopCheck(); return; }
     Object.assign(cal, { phase: 'rec', samples: [], t0: null, result: null, sumR: new Array(9).fill(0), live: 'Rock the controller…' });
@@ -325,6 +339,7 @@ class MRMode {
   calNext() {
     const cal = this.cal;
     if (!cal) return;
+    if (cal.kind === 'block') { this.cancelCal(); return; }   // A / X: stop the touch
     if (cal.kind === 'check') { if (cal.phase !== 'rec') this.cancelCal(); return; }
     const c = cal.c, rod = settings.rods[cal.hand];
     if (c.isRecording()) return;
@@ -376,6 +391,7 @@ class MRMode {
   updateCal(t) {
     const cal = this.cal;
     if (!cal) return;
+    if (cal.kind === 'block') { if (!this.block.job) this.cal = null; return; }   // block.update() samples the touch
     if (cal.kind === 'calib') { cal.c.update(t); this.checkCal(); return; }
     if (cal.phase !== 'rec') return;
     if (cal.t0 === null) cal.t0 = t;
@@ -431,6 +447,8 @@ class MRMode {
 
   panelLines() {
     const cal = this.cal, out = [];
+    if (cal && cal.kind === 'block') return this.block.lines();
+    if (!cal && this.page === 'block') return this.block.lines();
     if (!cal) {
       out.push(...this.rodLines());
       if (this.note) out.push(this.note);
@@ -486,18 +504,36 @@ class MRMode {
     P.button('clear', 206, 220, 170, 58, 'CLEAR CONTRAST', () => this.ctx.clearContrast());
     P.button('help', 388, 220, 170, 58, 'HELP CARD', () => this.setHelp(!this.helpOn), () => this.helpOn);
     P.button('screen', 570, 220, 174, 58, 'SCREEN HERE', () => { const hp = this.headPos(); if (hp) this.placeMonitor(hp); });
-    HANDS.forEach((hd, i) => P.button(`ch_${hd}`, 24 + i * 364, 306, 356, 58, `ROD ON ${UPPER(hd)} CONTROLLER`, () => { this.calHand = hd; this.dirty = true; }, () => this.calHand === hd));
-    P.button('calib', 24, 376, 232, 62, 'CALIBRATE', () => this.startCalib(this.calHand));
-    P.button('check', 268, 376, 232, 62, 'TIP CHECK', () => this.startCheck(this.calHand));
-    P.button('knee', 512, 376, 232, 62, 'FROM KNEE APP', () => this.importKnee());
-    P.button('next', 24, 450, 352, 58, 'NEXT', () => this.calNext());
-    P.button('cancel', 392, 450, 352, 58, 'CANCEL', () => this.cancelCal());
-    const busy = () => !!this.cal;
+    // two pages: RODS (rod calibration) and BLOCK + PATIENT (block calibration, session 2)
+    P.button('pg_rod', 24, 296, 356, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
+    P.button('pg_block', 392, 296, 352, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
+    // RODS page
+    HANDS.forEach((hd, i) => P.button(`ch_${hd}`, 24 + i * 364, 366, 356, 58, `ROD ON ${UPPER(hd)} CONTROLLER`, () => { this.calHand = hd; this.dirty = true; }, () => this.calHand === hd));
+    P.button('calib', 24, 436, 232, 62, 'CALIBRATE', () => this.startCalib(this.calHand));
+    P.button('check', 268, 436, 232, 62, 'TIP CHECK', () => this.startCheck(this.calHand));
+    P.button('knee', 512, 436, 232, 62, 'FROM KNEE APP', () => this.importKnee());
+    P.button('next', 24, 436, 352, 62, 'NEXT', () => this.calNext());
+    P.button('cancel', 392, 436, 352, 62, 'CANCEL', () => this.cancelCal());
+    // BLOCK + PATIENT page
+    const B = this.block, step = C.SHIFT_STEP_MM;
+    P.button('b_cal', 24, 366, 232, 62, 'CALIBRATE BLOCK', () => this.startBlock('cal'));
+    P.button('b_check', 268, 366, 232, 62, 'CHECK STICKER 1', () => this.startBlock('check'));
+    P.button('b_saved', 512, 366, 232, 62, 'USE SAVED', () => B.useSaved());
+    ['left', 'right'].forEach((sd, i) => P.button(`st_${sd}`, 24 + i * 364, 438, 356, 58, `I STAND ON PATIENT'S ${UPPER(sd)}`, () => B.setStand(sd), () => settings.standSide === sd));
+    [['head', 'HEAD 2 cm', step, 0], ['foot', 'FEET 2 cm', -step, 0], ['left', 'PT LEFT 2 cm', 0, step], ['right', 'PT RIGHT 2 cm', 0, -step],
+      ['none', 'NO SHIFT', null, null]].forEach(([id, t, dh, dl], i) => P.button(`sh_${id}`, 24 + i * 145, 506, 137, 58, t, () => B.shift(dh, dl)));
+    P.button('b_skin', 24, 574, 300, 62, 'MATCH SKIN HERE', () => this.startBlock('skin'));
+    P.button('b_skin0', 336, 574, 200, 62, 'RESET SKIN', () => B.resetSkin());
+    P.button('b_outline', 548, 574, 196, 62, 'OUTLINE', () => B.toggleOutline(), () => settings.showOutline);
+    P.button('b_cancel', 24, 366, 720, 62, 'CANCEL', () => this.cancelCal());
+    const idle = () => !this.cal, rodPage = () => this.page === 'rod', blockJob = () => !!(this.cal && this.cal.kind === 'block');
     for (const k of P.widgets) {
-      if (['next', 'cancel'].includes(k.id)) k.when = busy;
-      if (['calib', 'check', 'knee'].includes(k.id) || /^ch_/.test(k.id)) k.when = () => !this.cal;
+      if (/^pg_/.test(k.id)) k.when = idle;
+      if (['calib', 'check', 'knee'].includes(k.id) || /^ch_/.test(k.id)) k.when = () => idle() && rodPage();
+      if (['next', 'cancel'].includes(k.id)) k.when = () => !!this.cal && !blockJob();
+      if (/^(b_|st_|sh_)/.test(k.id)) k.when = () => idle() && !rodPage();
+      if (k.id === 'b_cancel') k.when = blockJob;
     }
-    P.textTop = 556;
     P.mesh.position.set(...C.MR_PANEL_POS);
     P.mesh.rotation.y = C.MR_PANEL_TURN_RAD;
     this.xr.addPanel(P, () => this.drawPanel());
@@ -508,6 +544,7 @@ class MRMode {
     P.widgets.find((k) => k.id === 'len').label = `NEEDLE ${this.needle.length === 89 ? '3.5' : '5'} IN`;
     P.widgets.find((k) => k.id === 'exit').label = performance.now() - this.exitArmed < 4000 ? 'PRESS AGAIN' : 'EXIT MR';
     P.lines = this.panelLines();
+    P.textTop = this.cal ? (this.cal.kind === 'block' ? 470 : 540) : this.page === 'block' ? 680 : 540;
     P.draw();
     this.lastDraw = performance.now();
     this.dirty = false;
@@ -540,7 +577,7 @@ class MRMode {
       ['#cfe8ff', `${UPPER(c)}: ${aName(c)} shot · ${bName(c)} AP / LAT · stick click live · grip next view`],
       ['#cfe8ff', 'The rod moves the needle: no stick advance in MR'],
       ['#cfe8ff', 'Point at a button + trigger to press it. Screen: point + hold grip'],
-      ['#cfe8ff', 'Rod calibration + patient view: MR panel, right of the screen'],
+      ['#cfe8ff', 'Rod + block calibration, patient view: MR panel (right of screen)'],
       ['#cfe8ff', 'Calibrating: that controller\'s trigger = start / stop, A or X = next'],
       ['#ffd27a', 'EXIT MR: under the screen or on the MR panel (press twice)'],
     ];
@@ -565,6 +602,11 @@ class MRMode {
     document.querySelectorAll('[data-mrhand]').forEach((b) => b.addEventListener('click', () => this.setNeedleHand(b.dataset.mrhand)));
     document.querySelectorAll('[data-mrview]').forEach((b) => b.addEventListener('click', () => this.setPatientView(b.dataset.mrview)));
     $('mr-knee').addEventListener('click', () => this.importKnee());
+    document.querySelectorAll('[data-mrstand]').forEach((b) => b.addEventListener('click', () => this.block.setStand(b.dataset.mrstand)));
+    const st = C.SHIFT_STEP_MM, SH = { head: [st, 0], foot: [-st, 0], left: [0, st], right: [0, -st], none: [null, null] };
+    document.querySelectorAll('[data-mrshift]').forEach((b) => b.addEventListener('click', () => this.block.shift(...SH[b.dataset.mrshift])));
+    $('mr-skin0').addEventListener('click', () => this.block.resetSkin());
+    $('mr-forget').addEventListener('click', () => this.block.forget());
     $('mr-export').addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' }));
@@ -588,9 +630,11 @@ class MRMode {
   pageRefresh() {
     document.querySelectorAll('[data-mrhand]').forEach((b) => b.classList.toggle('sel', b.dataset.mrhand === settings.needleHand));
     document.querySelectorAll('[data-mrview]').forEach((b) => b.classList.toggle('sel', b.dataset.mrview === settings.patientView));
+    document.querySelectorAll('[data-mrstand]').forEach((b) => b.classList.toggle('sel', b.dataset.mrstand === settings.standSide));
     const ul = $('mr-list');
     ul.innerHTML = '';
-    for (const l of this.rodLines()) {
+    const block = this.block.lines().filter((l) => l !== this.block.msg);
+    for (const l of [...this.rodLines(), ...block]) {
       const li = document.createElement('li');
       li.className = l.ok === true ? 'ok' : l.ok === false ? 'bad' : '';
       li.textContent = `${l.ok === true ? '✓ ' : l.ok === false ? '✗ ' : '• '}${l.text}`;
@@ -611,6 +655,7 @@ class MRMode {
       const head = this.headPos();
       if (head) this.placeMonitor(head); else this.placeIn = 5;
     }
+    this.block.update(performance.now() / 1000);
     this.updateCal(performance.now() / 1000);
     this.updateMarkers();
     const now = performance.now();

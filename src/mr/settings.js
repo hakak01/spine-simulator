@@ -22,6 +22,21 @@ export function defaults() {
     patientView: 'hidden',                  // 'hidden' | 'ghost' | 'solid'
     filter: { ...FILTER_DEFAULT },          // One Euro smoothing of the needle controller (session 3)
     rods: { right: rodDefaults(), left: rodDefaults() },
+    // session 2: the block (room positions of the 3 stickers at calibration, m) and the patient on it
+    standSide: 'left',                      // I stand on the patient's 'left' | 'right' side
+    showOutline: true,                      // block outline, sticker balls and the foramen cross in the room
+    block: blockDefaults(),
+    shiftMM: [0, 0],                        // patient shift on the block: [toward the head, toward the patient's left]
+    skin: { has: false, liftMM: 0, root: '', side: '', date: '' },   // "Match skin here": patient moved up (+) / down (-)
+  };
+}
+
+/** The block: stickers 1, 2, 3 (room, m), the Quest anchor at sticker 1 (stickers in its frame), last sticker 1 check. */
+export function blockDefaults() {
+  return {
+    has: false, p1: [0, 0, 0], p2: [0, 0, 0], p3: [0, 0, 0], date: '',
+    anchorId: '', relHas: false, rel: { p1: [0, 0, 0], p2: [0, 0, 0], p3: [0, 0, 0] },
+    check: { has: false, mm: 0, pass: false, date: '' },
   };
 }
 
@@ -73,6 +88,11 @@ export function importJSON(text) {
   Object.assign(settings, fresh);
   changed();
   return { ok: true, reason: '' };
+}
+
+/** Forget the block (and the patient's shift and skin match). The Quest anchor is deleted by src/mr/block.js. */
+export function clearBlock() {
+  settings.block = blockDefaults(); settings.shiftMM = [0, 0]; settings.skin = defaults().skin; changed();
 }
 
 /** Forget one controller's rod calibration. */

@@ -110,14 +110,20 @@
       <div class="grp"><span class="lbl">Patient view</span><button data-mrview="hidden">Hidden</button><button data-mrview="ghost">Ghost</button><button data-mrview="solid">Solid</button></div>
     </div>
     <div class="row">
+      <div class="grp"><span class="lbl">I stand on the patient's</span><button data-mrstand="left">Left side</button><button data-mrstand="right">Right side</button></div>
+      <div class="grp"><span class="lbl">Shift patient 2 cm</span><button data-mrshift="head">Head</button><button data-mrshift="foot">Feet</button><button data-mrshift="left">Left</button><button data-mrshift="right">Right</button><button data-mrshift="none">No shift</button></div>
+    </div>
+    <div class="row">
       <button id="mr-knee">Import rods from knee app</button>
       <button id="mr-export">Export MR settings</button>
       <button id="mr-import">Import MR settings</button>
+      <button id="mr-skin0">Reset skin match</button>
+      <button id="mr-forget">Forget block</button>
       <input type="file" id="mr-file" accept="application/json,.json" hidden>
     </div>
     <ul id="mr-list"></ul>
     <div id="mr-note"></div>
-    <div id="mr-help">Mixed reality (TFESI): the rod on the needle controller is the needle. Rod calibration and tip check are in the headset (MR panel, right of the C-arm screen).</div>
+    <div id="mr-help">Mixed reality (TFESI): the rod on the needle controller is the needle. Rod calibration, tip check and block calibration (touch the 3 stickers, match skin, check sticker 1) are in the headset (MR panel, right of the C-arm screen).</div>
   </div>
   <div class="row main">
     <button id="shot" class="big">● SHOT</button>
