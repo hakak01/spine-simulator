@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Spine Injection Simulator</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<div id="view3d"></div>
+
+<div id="monitor">
+  <div class="bar" id="monbar"><span>C-arm image</span><span class="grow"></span><button id="mon-max" title="Bigger / smaller">⤢</button></div>
+  <canvas id="fluoro" width="512" height="512"></canvas>
+  <div class="resize" id="monresize"></div>
+</div>
+
+<div id="dock">
+  <div class="tabs"><button data-tab="carm" class="sel">C-arm</button><button data-tab="needle">Needle</button><button data-tab="mark">Mark</button><button data-tab="setup">Setup</button><button data-tab="mr" id="tabbtn-mr" hidden>MR</button></div>
+  <div class="tab" id="tab-carm">
+    <div class="row">
+      <div class="grp"><span class="lbl">Oblique</span><button data-hold="obl-1">◄ R</button><button data-hold="obl1">L ►</button></div>
+      <div class="grp"><span class="lbl">Tilt</span><button data-hold="tilt1">▲ Cran</button><button data-hold="tilt-1">▼ Caud</button></div>
+      <div class="grp"><button data-act="AP">AP</button><button data-act="LAT">LAT</button><button data-act="OBLL">Obl L</button><button data-act="OBLR">Obl R</button></div>
+    </div>
+    <div class="row">
+      <div class="grp pad"><span class="lbl">Move C-arm</span>
+        <button data-hold="panL">←</button><button data-hold="panU">↑</button><button data-hold="panD">↓</button><button data-hold="panR">→</button></div>
+      <div class="grp" id="levels"><span class="lbl">Go to</span></div>
+      <button id="flip" class="toggle">Flip L/R</button>
+    </div>
+    <div class="row">
+      <button data-carm="save">Save C-arm position</button>
+      <button data-carm="goto" class="goto" disabled>Return to saved</button>
+    </div>
+  </div>
+  <div class="tab hide" id="tab-needle">
+    <div class="row">
+      <button id="n-place" class="toggle">Place on skin</button>
+      <button id="n-beam">Align to beam</button>
+      <button id="n-len">Needle 3.5 in</button>
+      <button id="n-remove">Remove</button>
+    </div>
+    <div class="row">
+      <div class="grp"><span class="lbl">Aim toward</span>
+        <button data-tap="aimCr">Head</button><button data-tap="aimCa">Feet</button><button data-tap="aimL">Left</button><button data-tap="aimR">Right</button></div>
+    </div>
+    <div class="row">
+      <div class="grp"><span class="lbl">Turn hub</span><button data-tap="spinL">⟲ 1 h</button><button data-tap="spinR">⟳ 1 h</button></div>
+      <button id="n-curve" class="toggle">Bent tip: OFF</button>
+      <button id="n-back">Back to skin</button>
+    </div>
+    <div class="row">
+      <div class="grp"><span class="lbl">Withdraw</span><button data-tap="out5">−5</button><button data-tap="out1">−1</button></div>
+      <div class="grp"><span class="lbl">Advance</span><button data-tap="in1">+1</button><button data-tap="in5">+5</button><span class="lbl">mm</span></div>
+    </div>
+    <div id="nread">Tap "Place on skin", then tap the patient's back.</div>
+    <div class="sliders">
+      <label><span>Needle bend</span><input type="range" id="sl-flex" min="0" max="100" step="5" value="100"><b id="sv-flex">100% normal</b></label>
+    </div>
+    <div id="nnote">Needle drift follows bench studies (gel, meat, pig muscle), not living patients. The 15 mm free-pivot depth, lean limits and steering at depth are estimates.</div>
+    <div class="row">
+      <button id="c-inject" class="inj">Inject contrast 1 mL</button>
+      <button id="c-hide" class="toggle">Hide contrast</button>
+      <button id="c-clear">Clear contrast</button>
+      <button id="c-answer" class="toggle on">Show answer</button>
+    </div>
+    <div id="cread"></div>
+  </div>
+  <div class="tab hide" id="tab-mark">
+    <div class="row">
+      <button id="p-pen" class="toggle">Pen</button>
+      <button id="p-cross">✕ Mark at pen tip</button>
+      <button id="p-erase">Erase marks</button>
+      <button id="p-away">Put pen away</button>
+    </div>
+    <div id="pread">Turn the pen on. Tap the skin to rest its metal tip there (it shows on the C-arm image). Drag on the skin to draw.</div>
+  </div>
+  <div class="tab hide" id="tab-setup">
+    <div class="row">
+      <div class="grp"><span class="lbl">Block</span><button data-proc="tfesi" class="sel">Transforaminal</button><button data-proc="caudal">Caudal</button><button data-proc="impar">Ganglion impar</button></div>
+    </div>
+    <div class="row impar-only">
+      <div class="grp"><span class="lbl">Route</span><button data-route="scj" class="sel">Sacrococcygeal joint</button><button data-route="cj1">Co1-Co2 joint</button></div>
+    </div>
+    <div class="row tf-only">
+      <div class="grp"><span class="lbl">Root</span><button data-root="L3">L3</button><button data-root="L4" class="sel">L4</button><button data-root="L5">L5</button></div>
+      <div class="grp"><span class="lbl">Side</span><button data-side="L" class="sel">Left</button><button data-side="R">Right</button></div>
+      <div class="grp"><span class="lbl">Square</span><select id="s-plate">
+        <option value="upper">upper vertebra, lower endplate</option>
+        <option value="lower">lower vertebra, upper endplate</option></select></div>
+    </div>
+    <div class="row">
+      <button id="s-centre">Centre on target</button><button id="s-ap">AP check</button><button id="s-lat">Lateral check</button>
+      <button data-carm="save">Save C-arm</button><button data-carm="goto" class="goto" disabled>Return to saved</button>
+    </div>
+    <div class="sliders">
+      <label><span>Tilt</span><input type="range" id="sl-tilt" min="-45" max="45" step="0.5"><b id="sv-tilt"></b></label>
+      <label><span>Oblique</span><input type="range" id="sl-obl" min="-95" max="95" step="0.5"><b id="sv-obl"></b></label>
+      <label><span>Along spine</span><input type="range" id="sl-pos" min="-100" max="100" step="1"><b id="sv-pos"></b></label>
+    </div>
+    <ul id="s-list"></ul>
+  </div>
+  <div class="tab hide" id="tab-mr">
+    <div class="row">
+      <div class="grp"><span class="lbl">Needle controller</span><button data-mrhand="right">Right</button><button data-mrhand="left">Left</button></div>
+      <div class="grp"><span class="lbl">Patient view</span><button data-mrview="hidden">Hidden</button><button data-mrview="ghost">Ghost</button><button data-mrview="solid">Solid</button></div>
+    </div>
+    <div class="row">
+      <div class="grp"><span class="lbl">I stand on the patient's</span><button data-mrstand="left">Left side</button><button data-mrstand="right">Right side</button></div>
+      <div class="grp"><span class="lbl">Shift patient 2 cm</span><button data-mrshift="head">Head</button><button data-mrshift="foot">Feet</button><button data-mrshift="left">Left</button><button data-mrshift="right">Right</button><button data-mrshift="none">No shift</button></div>
+    </div>
+    <div class="row">
+      <button id="mr-knee">Import rods from knee app</button>
+      <button id="mr-export">Export MR settings</button>
+      <button id="mr-import">Import MR settings</button>
+      <button id="mr-skin0">Reset skin match</button>
+      <button id="mr-forget">Forget block</button>
+      <input type="file" id="mr-file" accept="application/json,.json" hidden>
+    </div>
+    <ul id="mr-list"></ul>
+    <div id="mr-note"></div>
+    <div id="mr-help">Mixed reality (TFESI): the rod on the needle controller is the needle. Rod calibration, tip check and block calibration (touch the 3 stickers, match skin, check sticker 1) are in the headset (MR panel, right of the C-arm screen).</div>
+  </div>
+  <div class="row main">
+    <button id="shot" class="big">● SHOT</button>
+    <button id="live" class="toggle">LIVE</button>
+    <button id="bones" class="toggle">View: Skin</button>
+    <button id="cam">Reset view</button>
+    <button id="fold" title="Hide / show controls">▾ Less</button>
+  </div>
+  <div id="readout"></div>
+  <div id="credit">CT: TotalSegmentator dataset, case s0461 (Wasserthal et al., Radiol AI 2023), CC BY 4.0</div>
+</div>
+
+<button id="mrbutton" hidden>ENTER MR</button>
+<div id="loading">Loading…</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
