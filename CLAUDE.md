@@ -14,3 +14,4 @@
   - Never write localStorage `knee-mr-settings-v1` (the knee app's key): read only.
   - Keep edits to `src/xr.js` and `src/main.js` small (hooks only). Phone and VR must behave as before.
   - Tests: `node tests/mr/run.mjs`; browser checks in `tests/browser/` (see SPEC.md section 10).
+  - `docs/mr-headset-test.md` = the step list for the user's Quest 3 test; session 4 fixes come from its notes.

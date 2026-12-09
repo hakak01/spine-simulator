@@ -164,6 +164,25 @@ const step = (real, need, bone = false, L = 89) => M.rodStep({ realMM: real, nee
   ok(!r.full, '5-inch needle: 120 mm is not fully in');
 }
 
+// entryGate: a needle enters only through the skin (session 4)
+{
+  const g = (armed, tipIn, insideMM) => M.entryGate({ armed, tipIn, insideMM });
+  let r = g(false, false, null);
+  ok(r.armed && !r.enter && !r.waitOut, 'gate: tip outside the skin -> armed, no needle yet');
+  r = g(true, true, 4);
+  ok(r.enter && !r.waitOut, 'gate: armed and the tip 4 mm inside -> the needle enters');
+  r = g(true, true, 0.6);
+  ok(r.armed && !r.enter && !r.waitOut, 'gate: tip 0.6 mm inside (under 1 mm) -> not yet');
+  r = g(false, true, 15);
+  ok(!r.armed && !r.enter && r.waitOut, 'gate: after a removal the tip is still 15 mm in (shift, REMOVE NEEDLE) -> no needle, "pull the rod back out"');
+  r = g(false, true, 0.4);
+  ok(r.armed && !r.enter && !r.waitOut, 'gate: after MATCH SKIN the tip sits on the skin (0.4 mm in) -> armed, a push enters');
+  r = g(r.armed, true, 3);
+  ok(r.enter, 'gate: then pushed 3 mm in -> the needle enters');
+  r = g(false, true, null);
+  ok(!r.armed && !r.enter && r.waitOut, 'gate: tip deep in with no skin found along the rod -> no needle');
+}
+
 // the rod tip resting on the foam (block top y = 0.9, 40 x 30 cm, centre at x = 0, z = 0)
 {
   let r = M.restOnFoam(f, [0.05, 0.9, 0.02]);

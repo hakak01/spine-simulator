@@ -1,6 +1,7 @@
 // Emulated Quest 3 MR session (Meta's IWER): enter MR, controller roles, rod calibration (pivot + spin), tip check,
 // block calibration (stickers, shift, stand side, skin match, sticker 1 check), the rod drives the needle (entry, depth, re-aim,
-// lean limit, bone stop + overshoot message, withdraw, leave the skin, jitter, contrast, lost controller, skin marker),
+// lean limit, bone stop + overshoot message, withdraw, leave the skin, jitter, contrast, lost controller, skin marker; session 4:
+// needle removed by a shift and no new needle until the rod comes out, REMOVE NEEDLE, fully in, the 5-inch needle),
 // exit, anchor restore in the next session.
 // Setup once: npm install --no-save iwer@2.9.2      Run: node tests/browser/mrsession.cjs   (about 1 minute)
 const { chromium } = require('playwright');
@@ -427,6 +428,76 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     await move(geo.rest, up(geo.rest, 0.006), 0.6, base, c0);
     r = await step('marker off', () => ({ state: window.sim.pen.state }));
     ok(r.state === 'none', 'rod tip lifted 6 mm: no marker');
+
+    // ----- the patient is shifted while the needle is in: the needle is removed, and no new needle appears until the rod
+    // has come out of the virtual skin (a needle enters only through the skin) -----
+    const lift = up(geo.rest, 0.006);
+    await move(lift, up(line(-30), 0.03), 1, base, c0);
+    await move(up(line(-30), 0.03), line(15), 1.5, base, c0);
+    n = await ns();
+    const pS = n.punct;
+    ok(n.state === 'skin' && Math.abs(n.depth - 15) <= 1.2, `needle in for the shift check (${n.depth.toFixed(1)} mm)`);
+    await page.evaluate(() => { window.__says = []; window.sim.mr.block.shift(20, 0); });
+    await page.waitForTimeout(600);
+    n = await ns();
+    ok(n.state === 'none' && n.punct === pS, `patient shifted 2 cm: the needle is removed (${n.state}), no new puncture while the rod stays in the foam`);
+    ok(await page.evaluate(() => window.__says.some(([t]) => /Patient moved on the block: needle removed/.test(t))), 'message "Patient moved on the block: needle removed"');
+    const sLines = await page.evaluate(() => { const m = window.sim.mr; return m.rodNeedle.lines().map((l) => l.text); });
+    ok(sLines.some((l) => /Pull the rod back out/.test(l)), 'NEEDLE page: pull the rod back out of the foam to start again');
+    await move(line(15), line(-30), 1.2, base, c0);
+    await page.evaluate(() => window.sim.mr.block.shift(null, null)); await page.waitForTimeout(400);
+    await move(line(-30), line(12), 1.2, base, c0);
+    n = await ns();
+    ok(n.state === 'skin' && n.punct === pS + 1 && Math.abs(n.depth - 12) <= 1.2, `rod out and in again: a new needle (${n.depth.toFixed(1)} mm)`);
+    // REMOVE NEEDLE (MR panel) with the rod in the foam: the same rule
+    await page.evaluate(() => window.sim.mr.rodNeedle.removeNeedle()); await page.waitForTimeout(500);
+    n = await ns();
+    ok(n.state === 'none', 'REMOVE NEEDLE with the rod in the foam: no needle until the rod comes out');
+    await move(line(12), line(-30), 1.2, base, c0);
+
+    // ----- needle fully in: a rod line with no bone for longer than the 5-inch needle -----
+    const free = await page.evaluate(({ CEN, dR }) => {
+      const N = window.N; let best = null;
+      for (let u = -0.16; u <= 0.1601; u += 0.01) for (let v = -0.12; v <= 0.1201; v += 0.01) {
+        const A = [CEN[0] + u, 0.9, CEN[2] + v], r = N.scan(A, dR, 260);
+        if (r.sk !== null && r.bone === null && r.sk < 100) { const s = Math.abs(u) + Math.abs(v); if (!best || s < best.s) best = { A, sk: r.sk, s }; }
+      }
+      return best;
+    }, { CEN, dR });
+    ok(!!free, `test geometry: a rod line with no bone for 140 mm past the skin (${free && free.A.map((x) => x.toFixed(3))})`);
+    if (free) {
+      const fl = (mm) => free.A.map((x, i) => x + dR[i] * (free.sk + mm) / 1000);
+      await move(line(-30), fl(-30), 1, base, c0);
+      await page.evaluate(() => { window.__says = []; });
+      await move(fl(-30), fl(96), 3, base, c0);
+      n = await ns();
+      const len = await page.evaluate(() => window.sim.needle.length);
+      ok(n.state === 'skin' && Math.abs(n.depth - len) < 0.01, `rod ${96} mm in: the ${len} mm needle holds at ${n.depth.toFixed(1)} mm`);
+      ok(await page.evaluate(() => window.__says.some(([t]) => /Needle fully in/.test(t))), 'message "Needle fully in"');
+      await move(fl(96), fl(60), 1, base, c0);
+      n = await ns();
+      ok(Math.abs(n.depth - 60) <= 1.2, `back to 60 mm: the needle follows (${n.depth.toFixed(1)} mm)`);
+      await move(fl(60), fl(-30), 1.2, base, c0);
+
+      // ----- the 5-inch (127 mm) needle -----
+      await page.evaluate(() => { const m = window.sim.mr; if (window.sim.needle.length !== 127) m.toggleNeedleLength(); m.dirty = true; });
+      await page.waitForTimeout(300);
+      ok(await page.evaluate(() => window.sim.needle.length) === 127, '5-inch needle chosen (127 mm)');
+      await page.evaluate(() => { window.__says = []; });
+      await move(fl(-30), fl(20), 1.5, base, c0);
+      n = await ns();
+      ok(n.state === 'skin' && Math.abs(n.depth - 20) <= 1.2, `5-inch needle: enters and follows the rod (${n.depth.toFixed(1)} mm)`);
+      const hub = await page.evaluate(() => { const n = window.sim.needle; return n.hub().distanceTo(n.tip()) * 1000; });
+      ok(Math.abs(hub - 127) < 1.5, `5-inch needle: hub ${hub.toFixed(1)} mm from the tip`);
+      await move(fl(20), fl(134), 3, base, c0);
+      n = await ns();
+      ok(Math.abs(n.depth - 127) < 0.01 && await page.evaluate(() => window.__says.some(([t]) => /Needle fully in/.test(t))), `5-inch needle fully in at ${n.depth.toFixed(1)} mm, message shown`);
+      await move(fl(134), fl(-30), 1.5, base, c0);
+      n = await ns();
+      ok(n.state === 'none', '5-inch needle: rod out, needle gone');
+      await page.evaluate(() => { const m = window.sim.mr; if (window.sim.needle.length !== 89) m.toggleNeedleLength(); });
+      await move(fl(-30), line(-30), 1, base, c0);
+    }
     await page.evaluate(() => { window.sim.mr.rodNeedle.removeNeedle(); window.sim.mr.page = 'rod'; cancelAnimationFrame(window.__did); });
   }
 

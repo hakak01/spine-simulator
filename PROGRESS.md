@@ -7,7 +7,32 @@ Plan: `SPEC.md`. Work is split into 4 sessions (to save tokens).
 | 1 | SPEC.md, PROGRESS.md, copy files from Kn33-arthos, Feature 1 (MR session), Feature 2 (rod calibration) | done (8 Dec 2026) |
 | 2 | Feature 3: block calibration (stickers, patient placement, shift, skin match, anchor) | done (8 Dec 2026) |
 | 3 | Feature 4: the rod drives the needle | done (8 Dec 2026) |
-| 4 | Fixes after the headset test | next |
+| 4 | Fixes after the headset test | part 1 done (9 Dec 2026); part 2 waits for the headset notes |
+
+## Session 4, part 1 (9 Dec 2026): before the headset notes
+
+No headset notes yet (none in the repo or on PR #2), so this part only closes the open points of session 3.
+
+Done:
+- The three missing browser checks (`tests/browser/mrsession.cjs`): "Needle fully in" (rod 96 mm in, 89 mm needle holds at
+  89.0 mm, message shown, follows back to 60 mm), the needle removed when the patient is shifted, and the 5-inch needle
+  (enters, hub 127.0 mm from the tip, fully in at 127.0 mm). The test finds a rod line with no bone for 140 mm for this.
+- Fix found by the shift check: after a shift (or REMOVE NEEDLE) with the rod still in the foam, a new needle appeared at once
+  where the rod now crossed the moved skin: a puncture the user never made, maybe already deep. New rule `entryGate` in
+  `src/mr/blockmath.js` (used by `src/mr/rodneedle.js`): a needle enters only when the rod tip has been seen outside the virtual
+  skin, or on it (under 1 mm in, e.g. right after MATCH SKIN HERE), since the last removal or patient move. Until then the NEEDLE page says "Pull the rod back out of the foam, then push in again"; the shift message adds
+  "Pull the rod out." Leaving the skin by pulling out (5 mm) works as before. SPEC.md section 8.
+- `docs/mr-headset-test.md`: one step list (24 steps) for the headset test, with what to note (mm, PASS / FAIL, OK / PROBLEM).
+  It collects the "things to check" of sessions 1-3 below.
+
+Tests run (all pass):
+- `node tests/mr/run.mjs`: 107 checks (blockmath 70: 7 new for `entryGate`).
+- `node tests/browser/mrsession.cjs` (emulated Quest 3): 80 checks (15 new), no console errors. The same test run on the old
+  `rodneedle.js` fails the shift check (a new needle was in the skin right after the shift), so the check catches the bug.
+- `node tests/browser/pagecheck.cjs`, `node tests/browser/vrsession.cjs`: phone, VR and MR pages load with no console errors;
+  VR unchanged.
+
+Next (part 2): do the headset test with `docs/mr-headset-test.md` and paste the notes; the fixes come from them.
 
 ## Session 3 (8 Dec 2026)
 

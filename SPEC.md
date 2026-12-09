@@ -53,7 +53,7 @@ rods on the same Quest. Copied files keep their logic; only imports change.
 - `src/mr/blockmath.js` — pure maths (no three.js): block frame from 3
   stickers, patient placement and shift, skin match, sticker check (session 2);
   entry point, real depth, the needle's step (dead band, bone stop, overshoot, leaves the skin, fully in), rod tip
-  resting on the foam (session 3).
+  resting on the foam (session 3); the entry gate, a needle enters only through the skin (session 4).
 - `src/mr/block.js` — the block in the headset (session 2): sticker touches,
   stand side, shift, skin match, sticker 1 check, Quest anchor, block outline,
   moves `simRoot`. Used by `mr.js` (BLOCK + PATIENT page of the MR panel).
@@ -222,7 +222,7 @@ CANCEL on the other controller stops it), like the rod calibration.
 ## 8. Feature 4: The rod drives the needle (MR only) — session 3 (done)
 
 Code: `src/mr/rodneedle.js` (every frame, from `mr.update`); the decisions are plain numbers in `blockmath.js`
-(`entryPoint`, `realDepthMM`, `rodStep`, `restOnFoam`; Node tests). Constants in `config.js`.
+(`entryPoint`, `entryGate`, `realDepthMM`, `rodStep`, `restOnFoam`; Node tests). Constants in `config.js`.
 
 - No tray and no grip: the needle is always on the rod. Tip = calibrated rod tip, direction = calibrated axis, both from
   the One Euro filtered grip pose (`settings.filter`; SMOOTHING on the NEEDLE page). Calibration and touches always use
@@ -232,6 +232,13 @@ Code: `src/mr/rodneedle.js` (every frame, from `mr.update`); the decisions are p
 - **Entry**: the needle enters when the real tip is at least 1 mm (`ENTRY_MIN_MM`) inside the virtual skin. The entry
   point is where the rod line crosses the skin (searched back along the rod from the tip). Out of the skin there is no
   needle (state `none`), nothing on the C-arm image, and nothing drawn.
+- **Only through the skin** (session 4): a needle enters only when the rod tip has been seen outside the virtual skin,
+  or on it (under 1 mm in), since the last removal (`entryGate` in `blockmath.js`, state `RodNeedle.armed`). So after
+  the patient moves on the block, REMOVE NEEDLE, a calibration, a hand change or the MR start, a rod that is still in
+  the foam gives no needle (no puncture the user did not make);
+  the NEEDLE page says "Pull the rod back out of the foam, then push in again". A placement change (shift, stand side,
+  skin match, root, side) also needs the tip to be seen outside the new skin first. Leaving the skin (5 mm out) needs
+  nothing more.
 - **Hand logic of `src/xr.js` `holdNeedle`, reused**: the virtual hub is one needle length behind the real tip on the rod;
   `needle.aim(entry - hub)` is called when that direction changed by more than 0.05°. Under 15 mm it re-aims the whole
   needle; deeper, the needle rules of `docs/needle-rules.md` hold the shaft (lean limit, bend, bevel drift, Needle bend
@@ -288,14 +295,15 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
   points and its warnings, stand side, patient placement (rigid, true size,
   foramen under the centre, skin on the top), shift and its limit, skin match
   and its limit, sticker check; session 3 adds the entry point, real depth, the needle step rules and the foam rest
-  check).
+  check; session 4 adds `entryGate`, the "only through the skin" rule).
 - Browser: the page still loads in phone mode and VR mode with no console
   errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
   (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
   (`mrsession.cjs`: session, roles, rod calibration, tip check, block
   calibration, placement, shift, stand side, skin match, sticker check,
-  screenshot looking down at the block, exit, anchor restore in the next
-  session). Two test-only patches: the emulator marks all controller poses as
+  screenshot looking down at the block, the rod-driven needle (session 3), and since session 4: the needle removed
+  when the patient is shifted with no new needle until the rod comes out, the same after REMOVE NEEDLE, "Needle
+  fully in" at 89 mm, the 5-inch (127 mm) needle, exit, anchor restore in the next session). Two test-only patches: the emulator marks all controller poses as
   `emulatedPosition`, so the test clears that flag (the app refuses guessed
   poses, as the knee app does); and the plain-http test page has no
   `crypto.randomUUID`, which the emulator's persistent anchors need, so the
@@ -307,7 +315,8 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
 1. SPEC.md, PROGRESS.md, copy the files, Features 1 and 2.
 2. Feature 3 (done).
 3. Feature 4 (done).
-4. Fixes after the user's headset test.
+4. Fixes after the user's headset test. Part 1 (done, before the headset notes): the missing tests, the "only
+   through the skin" entry rule, the headset checklist `docs/mr-headset-test.md`. Part 2: the fixes from the notes.
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

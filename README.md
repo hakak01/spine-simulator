@@ -19,7 +19,7 @@ Practice fluoroscopy-guided spinal injections on a real CT scan, in a phone brow
 | 11 | Marker pen for the skin entry point | done |
 | – | EXIT VR button inside VR | done |
 | 12 | Show nerve roots | |
-| MR | Mixed reality on Quest 3 (TFESI): a real rod in a foam block is the needle | MR session, rod calibration, block calibration and the rod-driven needle done in the emulator; headset test next (see `PROGRESS.md`) |
+| MR | Mixed reality on Quest 3 (TFESI): a real rod in a foam block is the needle | MR session, rod calibration, block calibration and the rod-driven needle done in the emulator; headset test next (checklist: `docs/mr-headset-test.md`, status: `PROGRESS.md`) |
 
 ## Use it
 
@@ -85,7 +85,7 @@ Open the GitHub Pages link on your phone or in the Quest 3 browser.
 
 ## Mixed reality (MR)
 
-For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passthrough). A real rod, clamped to a Quest controller, is the needle: you push it into a foam block on the table and feel the skin and tissue. Plan: `SPEC.md`. Status: `PROGRESS.md`.
+For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passthrough). A real rod, clamped to a Quest controller, is the needle: you push it into a foam block on the table and feel the skin and tissue. Plan: `SPEC.md`. Status: `PROGRESS.md`. Headset test checklist: `docs/mr-headset-test.md`.
 
 **What you need:** a thermocol block (about 40 x 30 x 12 cm) with 1-2 cm of soft foam on top, taped to a table; 3 round stickers on the top (1 = head end, near corner; 2 = head end, far corner; 3 = foot end, near corner); a knee arthroscopy rod clamped to a controller (about 120 mm past the controller); a small dent for the rod calibration.
 
@@ -121,7 +121,7 @@ For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passt
 - The needle follows the real depth. Under 15 mm the rod re-aims the whole needle. Deeper, the needle rules apply (the hub only leans, the shaft bends, the tip turns a little as you advance, bevel drift, the "Needle bend" slider): the real rod is straight, the virtual needle is not.
 - Bone stops the virtual needle (one buzz and tick). If you push the real rod more than 3 mm past it, the red message "Pushing through bone - pull back" shows and the controller buzzes. Pull back: the needle follows the rod again.
 - "Needle fully in" when the real rod goes in further than the needle length (3.5 in = 89 mm, 5 in = 127 mm).
-- Pull the rod out: the needle stays placed until the tip is 5 mm back out of the skin, then it leaves (the next entry is a new skin puncture). The needle is also removed when you shift the patient, change the stand side, match the skin or change the root, and when a calibration starts.
+- Pull the rod out: the needle stays placed until the tip is 5 mm back out of the skin, then it leaves (the next entry is a new skin puncture). The needle is also removed when you shift the patient, change the stand side, match the skin or change the root, when you press REMOVE NEEDLE, and when a calibration starts. A needle enters only through the skin: if the rod is still in the foam, pull it back out and push in again (the NEEDLE page says so).
 - Skin marker: rest the rod tip on the foam (within 3 mm of the block top) and take a SHOT. The tip shows on the image like the marker pen's metal tip.
 - The virtual needle is drawn only in GHOST and SOLID view. In HIDDEN view you see just your rod and the C-arm image.
 - "Controller not seen - look at your hands": the headset lost the needle controller; the needle freezes until it is seen again.

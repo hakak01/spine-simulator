@@ -186,6 +186,21 @@ export function entryPoint(inBody, tip, dir, maxMM = C.ENTRY_SCAN_MAX_MM) {
   return { point: at(lo), insideMM: lo * 1000 };
 }
 
+/**
+ * May the rod make a new needle now? A needle enters only through the skin (session 4): the rod tip must have been seen
+ * outside the virtual skin, or on it (less than ENTRY_MIN_MM inside), since the last removal or patient move. So a rod
+ * left in the foam after a shift or REMOVE NEEDLE makes no needle the user did not push in.
+ * s = { armed (seen outside since the last removal), tipIn (tip in the body), insideMM (tip inside the skin along the
+ * rod, from entryPoint; null = no skin surface found) }.
+ * Returns { armed (new value), enter (make the needle now), waitOut (tip in, no needle: "pull the rod back out") }.
+ */
+export function entryGate(s) {
+  const deep = s.tipIn && s.insideMM !== null && s.insideMM >= C.ENTRY_MIN_MM;
+  const armed = s.armed || !s.tipIn || (s.insideMM !== null && s.insideMM < C.ENTRY_MIN_MM);
+  const enter = armed && deep;
+  return { armed, enter, waitOut: s.tipIn && !enter && !(s.insideMM !== null && s.insideMM < C.ENTRY_MIN_MM) };
+}
+
 /** How far the real tip is past the entry point E along the track direction dir (mm; negative = back outside). */
 export const realDepthMM = (E, dir, tip) => dot(sub(tip, E), dir) * 1000;
 
