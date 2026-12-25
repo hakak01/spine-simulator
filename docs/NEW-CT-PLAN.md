@@ -48,6 +48,20 @@ The steps below count as approved plans, so the "over 60 lines, wait for OK" rul
 - Make ONE picture sheet: 5 sagittal CT slices per side with the traced points. He approves it before you build.
 - Pass: no root point inside bone; ganglion centre on a grey blob, not in fat.
 
+Step 2a done (26 Dec 2026), waiting for his approval of `docs/new-ct-nerves.png`:
+- Hugging Face was blocked: `new-ct/tools/fetch_ct.py` gets the same CT and labels from NCI Imaging Data Commons and Zenodo, and
+  saves them under the names `prepare_new_ct.py` looks for. `new-ct/tools/trace_roots.py` traces and draws the sheet.
+- `new-ct/tools/roots_traced.json`: 11-12 points per root in the mesh frame, each "traced" or "guessed", with the ganglion index.
+- 0 points in bone (nearest 1.6 mm). 16 repeat traces from shifted picks: SD 0.7-1.1 mm, worst single spot 2.6 mm (L4 right).
+- Ganglion centres 10-54 HU, none in fat. L3 right, L4 right and both L5 have no clear fat border there: less sure.
+- Follow L5 to 34 mm from the midline (it lies on the sacral ala), L4 to 31 mm. L3 enters the psoas at 23 mm: guessed after that.
+- To correct a ring: change that point in SEED, run again, show him the sheet again.
+
+Step 2b, only after he writes "nerves approved":
+- `spine_anatomy.build` and `sacral.build`: use the points of `roots_traced.json` instead of the formula (S1 only in sacral.py).
+  Write `roots_source` in ct.json, relabel code 12, rebuild the TFESI targets, check that all 6 are still "epidural".
+- soft_tissue.py uses root point [2] as the ganglion, and softtissue.js draws it: give them the `ganglion` index of the json.
+
 ## Step 3. Fine parts from hakak01/Lumb3r-vr
 
 - Wanted, L3-4 to L5-S1: ligamentum flavum, facet capsule, foraminal fat, intervertebral veins, dorsal root ganglion shape.

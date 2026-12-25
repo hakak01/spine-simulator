@@ -7,17 +7,21 @@
 - Token rules, file map and read blocks added (25 Dec 2026).
 - New CT test copy, Step 1 of `docs/NEW-CT-PLAN.md`: `new-ct/` added (26 Dec 2026). `node --check` passes on all 21 files.
   Not yet tested by the user on phone or Quest.
+- New CT Step 2, first half: nerves L3-S1 traced on the CT (26 Dec 2026). Picture for approval: `docs/new-ct-nerves.png`.
+  Points: `new-ct/tools/roots_traced.json`. The simulator still shows the old modelled nerves.
 
 ## Decisions
 - MR: a needle enters only when the rod tip was first seen outside the skin, or under 1 mm in (`entryGate`).
 - New CT: CTSpinoPelvic1K case 0104, male, 50 y, prone. All work stays in `new-ct/`; the live version is not changed.
   Simulator grid stays 1.5 mm. The CT data licence is CC BY-NC-SA 4.0 (non-commercial).
+- Nerves: seen part of the path, left/right: L3 100/77%, L4 77/41%, L5 35/63%, S1 100/100%. The rest is marked "guessed".
 
 ## Open
+- Build of Step 2b needs the TotalSegmentator model file; its download was not tried in this session.
 - MR session 4 part 2: headset test with `docs/mr-headset-test.md`; the fixes come from the user's notes.
 - New CT: L5 right has a narrow window (oblique 32.5 degrees only). Frame rate on the Quest is not known.
 - `new-ct/` and the live version share the saved MR settings (`spine-mr-settings-v1`): a change in one shows in the other.
 
 ## Next step
-- The user tests `new-ct/` on phone and Quest (list in Step 1 of `docs/NEW-CT-PLAN.md`). Fix faults he reports.
-- Then Step 2: trace the real nerves L3-S1; he approves the nerve picture before the build.
+- He checks `docs/new-ct-nerves.png` and writes "nerves approved" or which ring is wrong (example: "L5 left 18 mm: move 2 mm down").
+- Then the build: Step 2b in `docs/NEW-CT-PLAN.md`. His Step 1 test on phone and Quest is also still open.
