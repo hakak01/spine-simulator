@@ -1,7 +1,12 @@
 # Spine simulator — notes for Claude Code
 
 Owner: orthopaedic surgeon, no programming background. Simple English, replies under 6 lines. Tell him exactly what to tap.
-Status is in `PROGRESS.md`. The MR plan is in `SPEC.md`: read ONLY the section you need (`grep -n "^## " SPEC.md`, then that line range).
+Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `grep -n "^## " SPEC.md`, then read that line range).
+
+## Start and end of every session
+
+- Start: read `PROGRESS.md` in full, then only the `SPEC.md` section for the step (this file loads by itself). Say in 1-2 lines where we stopped and what is next.
+- End: update `PROGRESS.md` (done, decisions with numbers, open problems, next step; max 30 lines), and `SPEC.md` if the plan changed. Commit, push, tell him what to test, then say "Pushed. Safe to /clear."
 
 ## Token rules
 
@@ -13,7 +18,6 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md`: read ONLY the section y
 - Small edits only; never rewrite a whole file. For more than about 60 changed lines, give a 3-line plan and wait for OK.
 - Do not start sub-agents. No web search unless blocked. No screenshots unless he reports a visual fault.
 - Check with `node --check` and `node tests/mr/run.mjs | tail -20`. Run `tests/browser/` only if the step changes `src/xr.js` or `src/mr/`. He tests on the phone or Quest.
-- At the end: update `PROGRESS.md` (max 30 lines), commit, push, say "Pushed. Safe to /clear."
 - When compacting, keep file names, measurements, decisions and open problems.
 
 ## File map
