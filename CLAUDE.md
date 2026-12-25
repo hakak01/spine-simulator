@@ -1,5 +1,32 @@
 # Spine simulator — notes for Claude Code
 
+Owner: orthopaedic surgeon, no programming background. Simple English, replies under 6 lines. Tell him exactly what to tap.
+Status is in `PROGRESS.md`. The MR plan is in `SPEC.md`: read ONLY the section you need (`grep -n "^## " SPEC.md`, then that line range).
+
+## Token rules
+
+- Do one step per session, then stop so he can test. No extra features, no refactoring.
+- Read only the files the step needs. Use grep and line ranges. Never print whole files.
+- Never read `vendor/`, `data/` or any .gz. Inspect data only with scripts that print 20 lines or fewer.
+- Do not read `README.md` or `docs/progress-archive.md` in full: grep them.
+- Pipe long output through `tail -20`; use -q for pip, npm and git.
+- Small edits only; never rewrite a whole file. For more than about 60 changed lines, give a 3-line plan and wait for OK.
+- Do not start sub-agents. No web search unless blocked. No screenshots unless he reports a visual fault.
+- Check with `node --check` and `node tests/mr/run.mjs | tail -20`. Run `tests/browser/` only if the step changes `src/xr.js` or `src/mr/`. He tests on the phone or Quest.
+- At the end: update `PROGRESS.md` (max 30 lines), commit, push, say "Pushed. Safe to /clear."
+- When compacting, keep file names, measurements, decisions and open problems.
+
+## File map
+
+- `index.html`, `src/style.css`: the page. `src/main.js`: starts the app and joins the parts.
+- `src/drr.js`: X-ray image from the CT. `src/carm.js`: C-arm geometry and model (world frame is at the top).
+- `src/needle.js`: tissue lookup, needle mechanics, 3D model (world metres; depth and length in mm).
+- `src/contrast.js`: contrast patterns. `src/setup.js`: C-arm setup coach. `src/softtissue.js`: see-through anatomy.
+- `src/pen.js`: skin marker. `src/xr.js`: Quest VR. `src/vrpanel.js`: in-VR buttons and sliders. `src/mr/`: MR mode (below).
+- `tools/*.py`: build `data/` from the CT (already done).
+
+## Rules for the work
+
 - When building any needle (injections or blocks), follow `docs/needle-rules.md`.
 - Mixed reality (MR) mode for TFESI (Quest 3 passthrough): plan in `SPEC.md`, status in `PROGRESS.md`.
   - `src/mr/` holds all MR code. `config.js` = every MR constant. `settings.js` = localStorage `spine-mr-settings-v1`.

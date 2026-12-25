@@ -1,0 +1,5 @@
+{
+  "permissions": {
+    "deny": ["Read(vendor/**)", "Read(data/**)", "Read(**/*.gz)"]
+  }
+}
