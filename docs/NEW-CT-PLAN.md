@@ -1,0 +1,88 @@
+# New CT test copy: plan for Claude Code
+
+Goal: better anatomy (clear L5-S1 facets, correct nerves, fine soft tissue). Owner: orthopaedic surgeon, no programming.
+Rule 1: the live simulator (`index.html`, `src/`, `data/`, `tools/`) is not changed until he says "replace the live one".
+Rule 2: all work is in `new-ct/` (own `index.html`, `src/`, `data/`, `tools/`; it shares `vendor/`). One step per session.
+The steps below count as approved plans, so the "over 60 lines, wait for OK" rule in CLAUDE.md does not apply to them.
+
+## Facts already checked (26 Dec 2026) - do not repeat
+
+- CT: CTSpinoPelvic1K v6, case 0104, male, 50 y, PRONE, 0.70 x 0.70 x 0.80 mm, normal (no transitional vertebra, no metal).
+  Labels: L2 21, L3 22, L4 23, L5 24, sacrum 26, S1 29, hips 30 and 31. CT and labels share one grid. After
+  `nib.as_closest_canonical`: x = patient right, y = anterior, z = superior.
+- `new-ct/tools/prepare_new_ct.py` builds all of `new-ct/data/` (tested, about 6 min, under 7 GB). It needs the hosts
+  huggingface.co and us.aws.cdn.hf.co. TotalSegmentator must get the 1.5 mm volume; the full CT runs out of memory at 7 GB.
+- Simulator grid: 1.5 mm, 239 x 201 x 197. KEEP it: needle.js, contrast.js and tools/*.py hold about 40 lengths in voxels.
+- Mesh frame (mm) = canonical CT mm minus (0, 49.5, 0).
+- Bones: 7 separate closed meshes in one `bone.bin.gz` (310k triangles; `bone_parts` in ct.json = [first vertex, count]).
+  Labelled L5-S1 facet surfaces closer than 1 voxel: 1% left, 1% right (old CT 13%).
+- Raw CT values cannot separate the facets (39-58% of joint voxels are over 180 HU). Always use the labels.
+- Bowel gas painted as soft tissue: 891 mL (the scan is a CT colonography).
+- Joints picked on sagittal slices: sacrococcygeal 57 mm, first intercoccygeal 47 mm. S3 and S4 foramina were too small for
+  the search, so they were placed by eye: S3 z 100 mm, S4 z 82 mm (`EXTRA_FORAMINA` in tools/sacral.py).
+- Corrected in new-ct/tools: S1-S2 roots start at the side of the dural sac (they began behind it); the disc lies only under
+  the vertebral body (it filled part of the foramen).
+- Checked: L3-L5 roots 0% inside bone; all 6 TFESI targets give "epidural" and have a straight path from skin;
+  L5 right has a narrow window (oblique 32.5 degrees only). Page opens with no errors in phone, VR and MR page modes.
+  NOT checked: Quest headset, frame rate, needle feel, caudal and impar blocks.
+
+## Step 1. Put the test copy online
+
+1. If `new-ct-start-kit.zip` is in the repo root, unzip it into the repo root and delete the zip.
+2. Check: `node --check` on `new-ct/src/*.js`, and `git status` shows changes only in `new-ct/` and `docs/`.
+3. Add 3 lines on `new-ct/` to CLAUDE.md (file map) and update PROGRESS.md. Commit and push to main.
+4. He tests on phone and Quest: `https://hakak01.github.io/spine-simulator/new-ct/`
+   - Bones view: L4-5 and L5-S1 facets open on both sides? AP, LAT and both obliques at L5-S1 look real?
+   - L5 TFESI left and right: can the needle reach the foramen? Quest: smooth or slow?
+
+## Step 2. Trace the real nerves (L3, L4, L5, S1, both sides)
+
+- Now the L3-L5 roots are formula tubes. On this CT the nerve is a grey oval in black fat inside the foramen (clear at 16-25 mm
+  from the midline; faint further out).
+- Use the full-resolution CT. Smooth soft tissue only (Gaussian about 1.1 voxel, bone masked out). In sagittal slices from the
+  sac edge outward, follow the grey blob (about 0 to 80 HU) in fat (under -30 HU). Save 8-12 points per root.
+- Where it is not visible, keep the path 1-5 mm from bone: L5 lies on the sacral ala.
+- Write traced and guessed parts separately in ct.json (`roots_source`), update `out["roots"]`, relabel code 12, rebuild targets.
+- Reference: S1 leaves the sac higher and runs more vertically than the others; its ganglion is the largest and often lies
+  inside the canal (Hasegawa 1996, doi:10.1097/00007632-199605010-00001).
+- Make ONE picture sheet: 5 sagittal CT slices per side with the traced points. He approves it before you build.
+- Pass: no root point inside bone; ganglion centre on a grey blob, not in fat.
+
+## Step 3. Fine parts from hakak01/Lumb3r-vr
+
+- Wanted, L3-4 to L5-S1: ligamentum flavum, facet capsule, foraminal fat, intervertebral veins, dorsal root ganglion shape.
+- Tools that worked: `new-ct/tools/reference/unpack_lumb3r.mjs` (npm: @gltf-transform/core, @gltf-transform/extensions,
+  meshoptimizer) and `fit_lumb3r_old_ct.py` (fit per vertebra, then one smooth warp). Paths and the CT offset must be changed.
+- Result on the old CT: bone error about 0.5 mm, ganglia in the right foramen. But the ganglia missed the real nerve, so move
+  them onto the Step 2 path. The copied facet cartilage was about half buried in bone: do NOT copy it. Build it from the
+  gap between the L5 and S1 labels.
+- Save as a separate file `new-ct/data/fine_lumb3r.bin.gz` or .glb with its own licence line (CC BY-SA 4.0).
+- Add two views in softtissue.js: "Ligaments" and "Foramen". Under 150k extra triangles.
+- Pass: under 2% of points deeper than 1 mm in bone.
+
+## Step 4. Sharper X-ray
+
+- Add a second volume only for the X-ray: 1.0 mm (about 358 x 301 x 295, estimated 15 MB gz) as `xray_u8.bin.gz` + `xray` in ct.json.
+- `drr.js` uses one `spacing` for both the CT and the contrast grid. Give the contrast part its own spacing (1.5 mm).
+- Labels, needle and contrast stay at 1.5 mm. Both grids start at the same point (centre of voxel 0).
+- Pass: AP, LAT and oblique at L5-S1 line up with the old image to within 1 mm; live fluoro still smooth on the Quest.
+
+## Step 5. TFESI safety structures (all marked "modelled" on screen)
+
+- Artery of Adamkiewicz option, off by default: upper half of the foramen in 97% of 113 arteries, most from T8 to L1, seen from
+  T2 to L3 (Murthy 2010, doi:10.1111/j.1526-4637.2010.00948.x). So offer it at L3 only.
+- Veins in Kambin's triangle: usual (Yuan 2015, doi:10.1007/s00264-015-2831-6).
+- Ligaments inside the L5-S1 foramen (Zhao 2016, doi:10.1016/j.spinee.2016.03.048).
+
+## Step 6. Caudal, impar, last checks, replace
+
+- He checks the hiatus, the sacrococcygeal joint and the lateral view. The rectum is wide here (gas), so check its distance.
+- Run `node tests/mr/run.mjs` and the browser checks on `new-ct/`.
+- Only after he writes "replace the live one": move the old version to `old-ct/`, then copy `new-ct/` to the root.
+
+## Prompts for him to paste (one per new session)
+
+1. `Read docs/NEW-CT-PLAN.md. Do Step 1 only. Then tell me exactly what to test.`
+2. `Read PROGRESS.md and Step 2 of docs/NEW-CT-PLAN.md. Do Step 2 only. Show me the nerve picture before you build.`
+3. `Read PROGRESS.md and Step 3 of docs/NEW-CT-PLAN.md. Do Step 3 only.`
+   The same for Steps 4, 5 and 6: change the number.

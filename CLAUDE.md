@@ -28,6 +28,9 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
 - `src/contrast.js`: contrast patterns. `src/setup.js`: C-arm setup coach. `src/softtissue.js`: see-through anatomy.
 - `src/pen.js`: skin marker. `src/xr.js`: Quest VR. `src/vrpanel.js`: in-VR buttons and sliders. `src/mr/`: MR mode (below).
 - `tools/*.py`: build `data/` from the CT (already done).
+- `new-ct/`: test copy with a new CT (own `index.html`, `src/`, `data/`, `tools/`; shares `vendor/`). Plan: `docs/NEW-CT-PLAN.md`.
+  The live simulator (root) stays unchanged until he writes "replace the live one". Never read `new-ct/data/`.
+  Online at `https://hakak01.github.io/spine-simulator/new-ct/`. Sources and licences: `new-ct/ATTRIBUTION.md`.
 
 ## Rules for the work
 
