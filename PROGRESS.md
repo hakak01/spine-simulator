@@ -3,7 +3,7 @@
 ## Done
 - Phone and Quest 3 VR: CT-based C-arm, needle, contrast, setup coach, curved tip, marker pen, soft-tissue views.
 - Caudal epidural and ganglion impar blocks.
-- MR mode for TFESI (`SPEC.md`): sessions 1-3 and session 4 part 1 (9 Dec 2026). Open as PR #2, not yet in main.
+- MR mode for TFESI (`SPEC.md`): sessions 1-3 and session 4 part 1 (9 Dec 2026). Merged into main 25 Dec 2026; not yet tested on the headset.
 - Token rules, file map and read blocks added (25 Dec 2026).
 
 ## Decisions
