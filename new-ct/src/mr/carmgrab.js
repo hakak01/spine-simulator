@@ -26,7 +26,7 @@ export class CarmGrab {
     this.parts = mr.carmModel.children.filter((m) => m.name);
     this.mats = [...new Set(mr.carmModel.children.filter((m) => m.material.isMeshStandardMaterial).map((m) => m.material))];
     this.eye = new THREE.Raycaster();
-    this.clear = 0; this.wait = 0;
+    this.clear = 0; this.wait = 0; this.away = 0;
   }
 
   /** The part of the C-arm this controller points at (or touches), or null. */
@@ -47,10 +47,13 @@ export class CarmGrab {
     return true;
   }
 
-  /** Every frame: the C-arm is see-through while it hides the needle or the X-ray picture from the eyes (head: room position). */
+  /** Every frame: no C-arm model while the needle is at the patient (only while he holds it); else see-through while it hides the needle
+   *  or the X-ray picture from the eyes (head: room position). */
   fade(head, dt) {
     const { needle, xr, carmModel } = this.mr, { hubG, tip } = needle.model.userData;
-    this.clear -= dt; this.wait -= dt;
+    this.clear -= dt; this.wait -= dt; this.away -= dt;
+    if (needle.state === 'skin' || needle.held) this.away = C.CARM_AWAY_S;
+    this.show(this.away <= 0 || !!this.held);
     if (head && carmModel.visible && this.wait <= 0) {
       this.wait = 0.1;
       const pts = needle.model.visible ? [hubG, tip].map((m) => m.getWorldPosition(new THREE.Vector3())) : [];
@@ -65,6 +68,9 @@ export class CarmGrab {
     }
     this.setOpacity(this.clear > 0 ? C.CARM_CLEAR_OPACITY : 1);
   }
+
+  /** The model's parts, not the model itself: a hidden C-arm can still be pointed at and held. */
+  show(on) { for (const m of this.mr.carmModel.children) m.visible = on; }
 
   setOpacity(o) {
     for (const m of this.mats) if (m.opacity !== o) { m.opacity = o; m.transparent = o < 1; m.depthWrite = o === 1; m.needsUpdate = true; }

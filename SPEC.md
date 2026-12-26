@@ -347,6 +347,16 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
    15 mm deep, a rod line more than `SLIDE_MM` (2 mm) from the entry makes a new entry there (`rodOffMM`, no extra puncture counted); out of the
    skin, within 30 cm of the target, `needle.held` puts the needle on the X-ray (`Needle.xray()`; live picture made again after 1 mm or 0.5 degrees).
    This replaces the pen's metal tip as skin marker in `new-ct/`. Checks: "laid flat on the skin" part of `mrsession.cjs`.
+9. Sticky needle tip, his notes (done in `new-ct/` only, 26 Dec 2026). Replaces the rod = depth rule of section 8 and `rodOffMM` of item 8 there.
+   a. Touch the skin: the tip sticks (`stick`, depth 0, no puncture counted). No button: only the angle follows the rod (`aim`: the rod's direction).
+      Trigger = in and back along the track, never out of the skin. Grip = only back; on the skin it slides with the rod (`slide`), off it 2 mm above.
+      Relative to the hand at the press (`handDepthMM` in `blockmath.js`). Trigger already held at the touch: straight in. Contrast = A / X.
+   b. Rod tip over 8 cm from the needle tip = let go: needle stays, buttons do nothing. Nearer: that hand's laser presses no button (`needleBusy`).
+   c. Tremor: One Euro `STEADY` (0.5 Hz, beta 4) with the tip stuck, `MOVING` (1 Hz, beta 10) else; the saved `settings.filter` numbers are not
+      used here (only SMOOTHING on / off). Emulator: 1 mm + 0.5 degrees at 8 Hz gives 0 mm and 0.07 degrees.
+   d. Controller not seen (`emulatedPosition`): the angle goes on from the guessed pose, message only after 1 s and only if the tip must move.
+   e. No C-arm model while the needle is at the patient, and 1 s after (`CarmGrab.show`); seen while he holds it. Test: `node tests/browser/mrstick.cjs`.
+   `mrsession.cjs` can run in parts side by side: `PART=a`, `b`, `c` (needle), `none` (the rest).
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

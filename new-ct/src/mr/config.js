@@ -46,6 +46,7 @@ export const CARM_GRAB_REACH_M = 2;                      // the laser holds it u
 export const CARM_GRAB_BACK_M = 0.1;                     // the laser starts this far behind the controller: a hand ON the C-arm holds it too
 export const CARM_CLEAR_OPACITY = 0.07;                  // the C-arm is see-through while it hides the needle or the X-ray screen
 export const CARM_CLEAR_S = 0.5;                         // ... and this long after
+export const CARM_AWAY_S = 1;                            // no C-arm model at all while the needle is at the patient, and this long after
 export const CARM_GRAB_TILT_MIN_SIDE = 0.35;             // within about 20 degrees of a lateral the hand only changes the oblique
 
 // ---------- rod (needle) calibration ----------
@@ -99,13 +100,19 @@ export const ROD_AIM_MIN_DEG = 0.05;                     // re-aim the needle on
 export const OVERSHOOT_WARN_MM = 3;                      // pushed this far past the bone stop: red message
 export const OVERSHOOT_BUZZ_S = 0.5;                     // ... with a buzz at most this often
 export const LEAVE_SKIN_MM = 5;                          // the needle leaves the skin when the real tip is this far back out of it
-export const SLIDE_MM = 2;                               // under 15 mm deep: the rod crosses the skin this far from the entry = the tip slid, a new entry
 export const XRAY_NEAR_M = 0.3;                          // out of the skin the needle is on the X-ray when its tip is this near the target
 export const XRAY_MOVE_MM = 1, XRAY_MOVE_DEG = 0.5;      // ... and the live picture is made again when the needle moved this much
 export const REST_ON_FOAM_MM = 3;                        // the rod tip rests on the foam when within this of its top
 export const REST_MARGIN_M = 0.02;                       // ... and over the block top (outline + this)
-export const TRACK_LOST_S = 0.2;                         // no controller pose for this long: freeze the needle, say so
+export const TRACK_LOST_S = 1;                           // no controller pose for this long: say so, if the tip has to follow the hand now
 export const TRACK_MSG_S = 1.5;                          // "Controller not seen" message repeats this often
 export const FULLY_IN_MSG_S = 2;
+// the tip sticks to the skin (new-ct/): trigger = push in, grip = slide, pull back, lift off; else only the angle follows the rod
+export const STEADY = { minCutoffHz: 0.5, beta: 4 };     // One Euro against hand tremor, tip stuck, only the angle follows: about a tenth of the shake is left
+export const MOVING = { minCutoffHz: 1, beta: 10 };      // ... trigger or grip held, or in the air: less smoothing, less lag
+export const ROD_NEAR_M = 0.08;                          // rod tip further than this from the needle tip: the needle is let go, it stays as it is
+export const AIM_MAX_UP = 0.1;                           // the needle never points up out of the patient (y of its direction)
+export const LIFT_OFF_MM = 2;                            // grip: the tip leaves the skin when the rod tip is this far above it
+export const GLIDE_S = 0.1;                              // grip: the needle tip glides to the rod tip in about this time
 export const MSG_BONE_RED = 'Pushing through bone - pull back';
 export const MSG_LOST = 'Controller not seen - look at your hands';

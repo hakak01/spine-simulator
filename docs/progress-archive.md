@@ -191,3 +191,8 @@ Things to check on the headset (for session 4):
   Supine scan of the same patient: same paths (0.6-1.3 mm apart). Averaging both scans did not make the nerves clearer.
 - Step 3: capsule and fat come from the CT, not from Lumb3r-vr (the copies did not fit). For looking only: the needle does not feel them.
 - Cases 0271, 0273, 0569, 0809 and Zenodo 10047292 (1.5 mm) looked at, none better: we stay with 0104.
+
+## Moved from PROGRESS.md, 26 Dec 2026
+- MR part A of his notes (26 Dec 2026, `new-ct/` only, online on main): MR starts with live X-ray + LIVE button; C-arm see-through (7 %) while it hides the needle or the picture; faint hub ring on the X-ray, about 10 % darker as in a real picture (he said the first one looked like metal); the button under the laser grows 26 px a side.
+- MR part B (26 Dec 2026, `new-ct/` only, online on main): screen lower and nearer, 2 VIEWS (saved + lateral, both live), one panel (INJECT, C-ARM, LAYERS, SET-UP, HELP).
+- MR needle lost on the X-ray, his report with picture (26 Dec 2026, `new-ct/` only, online on main): fixed. A needle laid on the skin, slid back 5 mm and lifted was taken as "out" and could not enter again; a tip slid on the skin left the X-ray needle up to 30 mm behind (now 2.5 mm at most in the emulator). The needle out of the skin is on the X-ray too. Not yet tested by the user.

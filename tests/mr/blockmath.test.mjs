@@ -183,10 +183,13 @@ const step = (real, need, bone = false, L = 89) => M.rodStep({ realMM: real, nee
   ok(!r.armed && !r.enter && r.waitOut, 'gate: tip deep in with no skin found along the rod -> no needle');
 }
 
-// how far the rod's line passes from the entry point (new-ct/ only so far)
-if (M.rodOffMM) {
-  ok(near(M.rodOffMM([0, 0, 0], [0, -0.01, 0], [0, -1, 0]), 0, 1e-9), 'rod line through the entry point -> 0 mm');
-  ok(near(M.rodOffMM([0, 0, 0], [0.015, -0.003, 0], [0, -1, 0]), 15, 1e-9), 'tip slid 15 mm on the skin -> 15 mm');
+// tip stuck to the skin: the depth the hand asks for (new-ct/ only: node tests/mr/blockmath.test.mjs $PWD/new-ct/src/mr/blockmath.js)
+if (M.handDepthMM) {
+  const h = M.handDepthMM;
+  ok(h('', 12, 0, 30) === 12, 'no button: the depth stays, whatever the hand does');
+  ok(h('in', 12, 10, 7) === 17 && h('in', 12, 10, -4) === 6, 'trigger: in and back with the hand, from the depth at the press');
+  ok(h('in', 2, 2, -9) === 0, 'trigger: never out of the skin');
+  ok(h('back', 12, 12, 8) === 12 && h('back', 12, 12, -5) === 7 && h('back', 7, 12, -2) === 7, 'grip: only outward');
 }
 
 // the rod tip resting on the foam (block top y = 0.9, 40 x 30 cm, centre at x = 0, z = 0)

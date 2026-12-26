@@ -83,10 +83,17 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     s.setObl(0); s.setTilt(0); s.needle.place(p, up.negate()); s.needle.advance(20); s.mr.rodNeedle.update = () => {};   // a fixed needle
     window.__xrd.position.set(t.x, t.y + 0.75, t.z + 0.05);
   });
-  ok(await until(() => window.sim.mr.carmGrab.mats.every((m) => m.opacity < 0.2)), 'detector over the needle: the C-arm turns see-through');
+  const parts = (on) => until((o) => window.sim.mr.carmModel.children.every((m) => m.visible === o), on);
+  ok(await parts(false), 'needle at the patient: the C-arm model is gone');
+  const heldSeen = await page.evaluate(() => { const g = window.sim.mr.carmGrab, u = g.update; g.update = () => true; g.held = {}; return new Promise((res) => setTimeout(() => { const v = window.sim.mr.carmModel.children.every((m) => m.visible); g.held = null; g.update = u; res(v); }, 600)); });
+  ok(heldSeen, 'the C-arm is seen while he holds it');
+  await page.evaluate(() => { window.sim.needle.remove(); window.sim.needle.held = false; });
+  await page.evaluate(() => { const s = window.sim, t = s.setup.targetWorld(), b = s.xr.monitor.position; b.set(t.x, t.y, t.z); s.scene.updateMatrixWorld(true); });   // the picture is under the detector now
+  ok(await parts(true) && await until(() => window.sim.mr.carmGrab.mats.every((m) => m.opacity < 0.2)), 'no needle, the detector is over the picture: the C-arm turns see-through');
   await page.evaluate(() => { const s = window.sim, t = s.setup.targetWorld(); window.__xrd.position.set(t.x, t.y + 0.3, t.z + 0.6); s.xr.monitor.position.set(t.x + 3, t.y + 0.5, t.z + 1); s.scene.updateMatrixWorld(true); });
   ok(await until(() => window.sim.mr.carmGrab.mats.every((m) => m.opacity === 1)), 'nothing hidden: the C-arm is solid again');
 
+  await page.evaluate(() => { const s = window.sim, p = s.setup.targetWorld(); while (s.needle.tissue.inBody(p)) p.y += 0.001; s.needle.place(p, p.clone().set(0, -1, 0)); s.needle.advance(20); });
   // the hub on the X-ray: a faint ring looking down the needle (real pictures: about 10 % darker than beside it), never like metal
   for (const [name, obl, lo, hi] of [['side view', -90, 0, 0.06], ['down the needle', 0, 0.05, 0.18]]) {
     const h = await page.evaluate((obl) => {

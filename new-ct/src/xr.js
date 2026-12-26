@@ -363,7 +363,7 @@ export async function setupXR(renderer, scene, ctx) {
       pose(c);
       // pointing at a button: the trigger clicks it instead of its normal job
       const captured = mr && ctx.mr.captures(src);   // MR calibration: this controller's trigger + A/X go to it, not to buttons
-      const pb = heldNeedle === c || heldPen === c || captured ? null : pointedButton();
+      const pb = heldNeedle === c || heldPen === c || captured || (mr && ctx.mr.needleBusy(src)) ? null : pointedButton();
       c.userData.line.material.color.set(pb ? 0xffe066 : 0x88ccff);
       c.userData.line.material.opacity = pb ? 0.9 : 0.35;
       if (sliding && sliding.c === c) {                       // dragging a slider

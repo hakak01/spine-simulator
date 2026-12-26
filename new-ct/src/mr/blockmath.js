@@ -204,10 +204,14 @@ export function entryGate(s) {
 /** How far the real tip is past the entry point E along the track direction dir (mm; negative = back outside). */
 export const realDepthMM = (E, dir, tip) => dot(sub(tip, E), dir) * 1000;
 
-/** How far the rod's line (through tip, along the unit vector dir) passes from the entry point E (mm). */
-export function rodOffMM(E, tip, dir) {
-  const w = sub(E, tip), t = dot(w, dir);
-  return Math.sqrt(Math.max(0, dot(w, w) - t * t)) * 1000;
+/**
+ * Tip stuck to the skin (new-ct/): the depth the hand asks for (mm). mode 'in' (trigger): the needle follows the hand along its track,
+ * never out of the skin. 'back' (grip): only outward. '' (no button): it stays. startMM = depth when the button went down,
+ * travelMM = hand movement along the track since then.
+ */
+export function handDepthMM(mode, depthMM, startMM, travelMM) {
+  const want = Math.max(0, startMM + travelMM);
+  return mode === 'in' ? want : mode === 'back' ? Math.min(depthMM, want) : depthMM;
 }
 
 /**

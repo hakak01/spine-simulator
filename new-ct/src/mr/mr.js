@@ -83,6 +83,8 @@ class MRMode {
     if (edge(C.BTN.trigger)) this.calTrigger();
     if (edge(C.BTN.a)) this.calNext();
   }
+  /** The rod is at the needle in the skin: this controller's trigger and grip move the needle, its laser presses no button. */
+  needleBusy(src) { return this.role(src) === 'needle' && this.needle.state === 'skin' && this.rodNeedle.near; }
   /** Controller buttons in MR (not pointing at a button: then the trigger presses the button). */
   input(src, io) {
     const { edge, ax, ay, pressed, pb, dt } = io, ctx = this.ctx;
@@ -98,14 +100,17 @@ class MRMode {
       if (edge(C.BTN.stick)) ctx.toggleLive();
     } else {
       if (ax) this.needle.spin(ax * C.HUB_TURN_RAD_PER_S * dt);   // turn the hub (also before the needle enters: the notch is kept)
-      if (edge(C.BTN.trigger)) ctx.injectContrast();
+      if (!pressed[C.BTN.trigger]) this.push = false; else if (edge(C.BTN.trigger)) this.push = true;   // not a trigger that pressed a panel button
+      this.rodNeedle.btn = { push: this.push, grip: pressed[C.BTN.grip] };
+      if (edge(C.BTN.a)) ctx.injectContrast();
       if (edge(C.BTN.stick)) ctx.toggleHideContrast();
       // stick up/down: nothing in MR (the rod advances the needle)
     }
   }
-  /** Grip pressed: does this controller point at the C-arm (nearer than the screen)? Then it holds it. */
+  /** Grip pressed: does this controller point at the C-arm (nearer than the screen)? Then it holds it. The needle's grip moves the needle. */
   grabCarm(src, c, screenDist) {
-    if (this.role(src) !== 'carm' || !this.carmGrab.start(c, screenDist)) return false;
+    if (this.role(src) === 'needle') return this.needleBusy(src);
+    if (!this.carmGrab.start(c, screenDist)) return false;
     this.pulse(src.handedness, ...C.BUZZ_CLICK);
     return true;
   }
@@ -164,7 +169,7 @@ class MRMode {
     scene.background = s.bg;
     this.room.forEach((r, i) => { scene.add(r); r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
-    this.carmGrab.held = null; this.carmGrab.setOpacity(1);
+    this.carmGrab.held = null; this.carmGrab.setOpacity(1); this.carmGrab.show(true);
     if (this.ctx.isLive() !== s.live) this.ctx.toggleLive();
     xr.monitor.position.copy(s.monPos); xr.monitor.quaternion.copy(s.monQuat);   // VR keeps its own screen place
     this.ctx.setTwo(false);
@@ -310,13 +315,13 @@ class MRMode {
     return s ? s.source : null;
   }
 
-  /** RAW grip pose of a controller this frame (never smoothed), or null if it is not tracked / only guessed. */
-  rawGrip(hand) {
+  /** RAW grip pose of a controller this frame (never smoothed), or null if it is not tracked / only guessed (guess: then take the guess). */
+  rawGrip(hand, guess = false) {
     const src = this.source(hand), fr = this.renderer.xr.getFrame(), ref = this.renderer.xr.getReferenceSpace();
     if (!src || !src.gripSpace || !fr || !ref) return null;
     let p = null;
     try { p = fr.getPose(src.gripSpace, ref); } catch (e) { return null; }
-    if (!p || p.emulatedPosition) return null;
+    if (!p || (p.emulatedPosition && !guess)) return null;
     const a = p.transform.position, q = p.transform.orientation;
     return { position: new THREE.Vector3(a.x, a.y, a.z), quaternion: new THREE.Quaternion(q.x, q.y, q.z, q.w) };
   }
@@ -579,9 +584,12 @@ class MRMode {
     const n = this.needle, R = this.rodNeedle, ctx = this.ctx, out = [];
     if (R.why) out.push({ ok: false, text: R.why });
     else if (!R.tracked) out.push({ ok: false, text: `${C.MSG_LOST}.` });
-    else if (n.state === 'skin') out.push({ ok: !n.boneContact, text: `Needle ${n.depth.toFixed(0)} mm deep${n.boneContact ? ': BONE' : ''} · notch ${n.notchClock()} o'clock` });
+    else if (n.state === 'skin') {
+      out.push({ ok: !n.boneContact, text: `${n.depth ? `Needle ${n.depth.toFixed(0)} mm deep` : 'Needle on the skin'}${n.boneContact ? ': BONE' : ''} · notch ${n.notchClock()} o'clock` });
+      out.push({ ok: null, text: R.near ? 'Hold TRIGGER: push in. Hold GRIP: slide, pull back, lift off.' : 'Bring the rod back to the needle to move it.' });
+    }
     else if (R.waitOut) out.push({ ok: false, text: 'Pull the rod out of the foam, then push it in again.' });
-    else out.push({ ok: null, text: 'Needle out of the skin: push the rod into the foam.' });
+    else out.push({ ok: null, text: 'Needle out of the skin: touch the skin, the tip sticks there.' });
     const sv = ctx.savedLabel();
     if (ctx.two.on) out.push({ ok: null, text: 'Two views: saved and lateral. Move the C-arm to go back to one.' });
     else out.push({ ok: null, text: sv ? `Saved view: ${sv}` : 'No saved view: aim the C-arm, then press SAVE VIEW.' });
@@ -590,11 +598,11 @@ class MRMode {
 
   helpLines() {
     const n = settings.needleHand, c = other(n), T = (text) => ({ ok: null, text });
-    return [T(`${UPPER(n)} controller = needle. The rod IS the needle: push it into the foam.`),
-      T(`${UPPER(n)} trigger: inject contrast. Stick left / right: turn the hub. Stick click: hide contrast.`),
+    return [T(`${UPPER(n)} controller = needle. Touch the skin: the tip sticks. Hold TRIGGER: push in. Hold GRIP: slide, pull back, lift off.`),
+      T(`${UPPER(n)}: ${aName(n)} = inject contrast. Stick left / right: turn the hub. Stick click: hide contrast.`),
       T(`${UPPER(c)} controller = C-arm. Stick: rotate and tilt. Trigger + stick: slide.`),
       T(`${UPPER(c)}: ${aName(c)} = shot, ${bName(c)} = AP / lateral, stick click = live, grip = next layer.`),
-      T('Hold the C-arm model with GRIP to move it. Hold the screen with GRIP to move the screen.'),
+      T('Hold the C-arm model with GRIP to move it (not seen while the needle is at the patient). GRIP also moves the screen.'),
       T('Buttons: point the laser, the button grows, press the trigger.'),
       T('SET-UP, once: 1 RODS, then 2 BLOCK + PATIENT. While calibrating: that trigger = start / stop, A or X = next.')];
   }
