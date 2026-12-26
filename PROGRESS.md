@@ -9,7 +9,7 @@
 - MR on the test page (26 Dec 2026, `new-ct/` only, online on main): LAYERS page, a button per layer, table under the patient, C-arm that he can hold and move (`new-ct/src/mr/carmgrab.js`). C-ARM and TABLE on/off buttons. 90 emulated Quest checks pass. Not yet tested by the user.
 - MR cardboard box (26 Dec 2026, `new-ct/` only): the 3-sticker block calibration is used for the box; the skin shows on the box top by itself after it, and clears away while stickers are touched. The virtual needle always lies on the real rod (emulator: 0.09 mm, 0.02 degrees off). Not yet tested by the user.
 - MR part A of his notes (26 Dec 2026, `new-ct/` only, online on main): MR starts with live X-ray + LIVE button; C-arm see-through (7 %) while it hides the needle or the picture; faint hub ring on the X-ray, about 10 % darker as in a real picture (he said the first one looked like metal); the button under the laser grows 26 px a side.
-- MR part B (26 Dec 2026, `new-ct/` only, on the branch, NOT online yet): screen lower and nearer, 2 VIEWS (saved + lateral, both live), one panel (INJECT, C-ARM, LAYERS, SET-UP, HELP).
+- MR part B (26 Dec 2026, `new-ct/` only, online on main): screen lower and nearer, 2 VIEWS (saved + lateral, both live), one panel (INJECT, C-ARM, LAYERS, SET-UP, HELP).
 - New CT Step 4: X-ray made from a 1.0 mm CT (`new-ct/data/xray_u8.bin.gz`, 14 MB; `new-ct/tools/xray_volume.py`). Same place as the old image (0.02 mm; worst corner 0.12 mm), 24-47% more fine detail. Not yet tested by the user.
 
 ## Decisions
@@ -25,6 +25,6 @@
 - `new-ct/` and the live version share the saved MR settings (`spine-mr-settings-v1`): a change in one shows in the other.
 
 ## Next step
-- With his OK: put part B online (merge the branch into main). He tests parts A and B: is live smooth on the Quest? Is the hub faint enough? Can he see picture and needle together?
+- He tests MR parts A and B on `new-ct/`: is live smooth on the Quest? Is the hub faint enough? Can he see picture and needle together?
 - Still to test by him on `new-ct/`: sharper X-ray, views Ligaments and Foramen, L3-L5 injections, cardboard box. Then ask if the live version gets MR too.
 - Then New CT Step 5: TFESI safety structures.
