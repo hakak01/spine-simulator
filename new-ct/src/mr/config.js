@@ -99,9 +99,11 @@ export const ROD_AIM_MIN_DEG = 0.05;                     // re-aim the needle on
 export const OVERSHOOT_WARN_MM = 3;                      // pushed this far past the bone stop: red message
 export const OVERSHOOT_BUZZ_S = 0.5;                     // ... with a buzz at most this often
 export const LEAVE_SKIN_MM = 5;                          // the needle leaves the skin when the real tip is this far back out of it
-export const REST_ON_FOAM_MM = 3;                        // skin marker: the rod tip rests on the foam when within this of its top
+export const SLIDE_MM = 2;                               // under 15 mm deep: the rod crosses the skin this far from the entry = the tip slid, a new entry
+export const XRAY_NEAR_M = 0.3;                          // out of the skin the needle is on the X-ray when its tip is this near the target
+export const XRAY_MOVE_MM = 1, XRAY_MOVE_DEG = 0.5;      // ... and the live picture is made again when the needle moved this much
+export const REST_ON_FOAM_MM = 3;                        // the rod tip rests on the foam when within this of its top
 export const REST_MARGIN_M = 0.02;                       // ... and over the block top (outline + this)
-export const REST_POSE_MIN_M = 0.0002;                   // move the marker only when the tip moved this much
 export const TRACK_LOST_S = 0.2;                         // no controller pose for this long: freeze the needle, say so
 export const TRACK_MSG_S = 1.5;                          // "Controller not seen" message repeats this often
 export const FULLY_IN_MSG_S = 2;

@@ -86,6 +86,7 @@ export class Needle {
     this.flex = 1;           // user setting 0..1: 1 = bends as in the rules, 0 = rigid pipe (no drift, no lean, no bend)
     this.sKick = 0;          // mm advanced since entry or since the hub was last turned >= 30 deg
     this.turnSince = 0;      // hub turn since the kick was last restarted (rad)
+    this.held = false;       // MR: in the hand on the real rod, near the patient (see xray)
     this.onBone = () => {};
     this.onLimit = () => {}; // pushed the hub beyond the lean limit (rule 2)
     this.onChange = () => {};
@@ -182,6 +183,16 @@ export class Needle {
     this.state = 'free'; this.hubFree.copy(hub); this.d.copy(d).normalize(); this.tipDir.copy(this.d);
     this.updateModel();
     this.state = s;
+  }
+
+  /** For the X-ray: { segments, hub }, or null (no needle). held = MR: the needle in the hand, not in the skin, is seen too. */
+  xray() {
+    const s = this.state;
+    if (s === 'none' && !this.held) return null;
+    if (s === 'none') this.state = 'free';
+    const r = { segments: this.segments(), hub: this.hub() };
+    this.state = s;
+    return r;
   }
 
   // unit vector across the needle (axis pointing into the patient) toward the hub notch

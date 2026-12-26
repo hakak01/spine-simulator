@@ -204,6 +204,12 @@ export function entryGate(s) {
 /** How far the real tip is past the entry point E along the track direction dir (mm; negative = back outside). */
 export const realDepthMM = (E, dir, tip) => dot(sub(tip, E), dir) * 1000;
 
+/** How far the rod's line (through tip, along the unit vector dir) passes from the entry point E (mm). */
+export function rodOffMM(E, tip, dir) {
+  const w = sub(E, tip), t = dot(w, dir);
+  return Math.sqrt(Math.max(0, dot(w, w) - t * t)) * 1000;
+}
+
 /**
  * The virtual needle's next step. s = { realMM (real tip past the entry, along the track), needleMM (virtual depth),
  * lengthMM (needle length), boneContact (the virtual needle is stopped by bone) }.

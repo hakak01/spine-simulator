@@ -183,6 +183,12 @@ const step = (real, need, bone = false, L = 89) => M.rodStep({ realMM: real, nee
   ok(!r.armed && !r.enter && r.waitOut, 'gate: tip deep in with no skin found along the rod -> no needle');
 }
 
+// how far the rod's line passes from the entry point (new-ct/ only so far)
+if (M.rodOffMM) {
+  ok(near(M.rodOffMM([0, 0, 0], [0, -0.01, 0], [0, -1, 0]), 0, 1e-9), 'rod line through the entry point -> 0 mm');
+  ok(near(M.rodOffMM([0, 0, 0], [0.015, -0.003, 0], [0, -1, 0]), 15, 1e-9), 'tip slid 15 mm on the skin -> 15 mm');
+}
+
 // the rod tip resting on the foam (block top y = 0.9, 40 x 30 cm, centre at x = 0, z = 0)
 {
   let r = M.restOnFoam(f, [0.05, 0.9, 0.02]);

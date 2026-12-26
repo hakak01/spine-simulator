@@ -41,7 +41,7 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
     In `new-ct/`: one panel (INJECT, C-ARM, LAYERS, SET-UP, HELP) and 2 VIEWS (`layout`, `buildPanel`; pictures drawn in `main.js` `drawView`).
     `block.js` = the block (sticker touches, stand side, shift, skin match, Quest anchor, outline; moves `simRoot`).
     `carmgrab.js` (`new-ct/` only) = hold the C-arm model with the grip, see-through when in the way; LAYERS page and table are also `new-ct/` only so far.
-    `rodneedle.js` = the real rod drives the needle (smoothed pose, skin entry, depth, bone stop, leave skin, skin marker).
+    `rodneedle.js` = the real rod drives the needle (smoothed pose, skin entry, depth, bone stop, leave skin, skin marker; in `new-ct/` also tip slide and needle on the X-ray out of the skin).
     `rodmath.js`, `blockmath.js` = pure maths, no three.js, with Node tests (`blockmath.js` also has the needle step rules).
   - `simRoot` (made in `src/main.js`) holds the patient, needle, pen and C-arm model: sim world -> room. Identity
     except in MR with a placed block. Sim code (needle, tissue, C-arm, DRR) stays in sim world.

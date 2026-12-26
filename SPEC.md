@@ -343,6 +343,10 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
       picture per frame. The C-arm does not move; when it is moved, one view comes back. Nothing saved yet: it saves the position of now.
    c. One panel on the C-arm hand's side, pages INJECT (main), C-ARM, LAYERS, SET-UP (1 RODS, 2 BLOCK + PATIENT, 3 NEEDLE), HELP. It opens on
       INJECT when rod and block are calibrated. No wrist buttons, no separate set-up panel, no help card in MR.
+8. Needle lost on the X-ray (done in `new-ct/` only, 26 Dec 2026). `rodneedle.js`: after "leave" (5 mm back out) the gate is armed at once; under
+   15 mm deep, a rod line more than `SLIDE_MM` (2 mm) from the entry makes a new entry there (`rodOffMM`, no extra puncture counted); out of the
+   skin, within 30 cm of the target, `needle.held` puts the needle on the X-ray (`Needle.xray()`; live picture made again after 1 mm or 0.5 degrees).
+   This replaces the pen's metal tip as skin marker in `new-ct/`. Checks: "laid flat on the skin" part of `mrsession.cjs`.
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

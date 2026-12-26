@@ -8,14 +8,15 @@
 //    the tip on the rod, needle.aim() gets hub -> entry (under 15 mm the rod re-aims the needle, deeper the needle rules
 //    of docs/needle-rules.md hold the shaft: lean limit, bend, bevel drift) and needle.advance() follows the real depth;
 //  - bone stops the virtual needle (one buzz + tick); pushing the real rod on is "Pushing through bone - pull back";
-//  - the needle leaves the skin when the real tip is 5 mm back out of it;
-//  - a rod tip resting on the foam shows on the next SHOT like the marker pen's metal tip.
-// The decisions are plain numbers in blockmath.js (entryPoint, entryGate, realDepthMM, rodStep, restOnFoam), tested in Node.
+//  - the needle leaves the skin when the real tip is 5 mm back out of it; it may enter again at once, where the rod is now;
+//  - under 15 mm deep a tip that slides on the skin takes the entry point with it (rodOffMM);
+//  - out of the skin, near the patient, the needle is on the X-ray too, as in a real picture (needle.held).
+// The decisions are plain numbers in blockmath.js (entryPoint, entryGate, realDepthMM, rodOffMM, rodStep, restOnFoam), tested in Node.
 import * as THREE from 'three';
 import * as C from './config.js';
 import { settings } from './settings.js';
 import { PoseFilter } from './oneeuro.js';
-import { entryPoint, entryGate, realDepthMM, rodStep, restOnFoam } from './blockmath.js';
+import { entryPoint, entryGate, realDepthMM, rodOffMM, rodStep, restOnFoam } from './blockmath.js';
 import { rodPastFrontMM } from './rodmath.js';
 
 const UPPER = (h) => h.toUpperCase();
@@ -30,6 +31,7 @@ export class RodNeedle {
     this.tipSim = new THREE.Vector3(); this.dirSim = new THREE.Vector3();
     this.E = new THREE.Vector3(); this.hub = new THREE.Vector3(); this.nd = new THREE.Vector3();
     this.lastAim = new THREE.Vector3();
+    this.xTip = new THREE.Vector3(); this.xDir = new THREE.Vector3();   // the needle out of the skin on the last live picture
     this.reset();
   }
 
@@ -41,7 +43,7 @@ export class RodNeedle {
     this.why = '';                    // why the rod is not driving the needle now ('' = it is)
     this.lastAim.set(0, 0, 0);
     this.lastBuzz = -1e9; this.warned = false; this.fullShown = false;
-    this.penMine = false; this.rest = { on: false, hMM: 0 };
+    this.rest = { on: false, hMM: 0 };
     this.info = { realMM: 0, needleMM: 0, overshootMM: 0, restMM: null };
     this.placeKey = ''; this.sig = '';
     this.armed = false;               // the rod tip was seen outside the virtual skin since the last removal: it may enter
@@ -53,14 +55,13 @@ export class RodNeedle {
   sessionStart() {
     const n = this.mr.needle;
     if (n.state !== 'none') n.remove();                   // a needle from the phone or VR does not belong to this rod
-    this.releasePen();
     this.reset();
   }
 
   sessionEnd() {
     const mr = this.mr, n = mr.needle;
+    n.held = false;
     if (n.state !== 'none') n.remove();
-    this.releasePen();
     n.model.visible = n.state !== 'none';                 // VR / phone draw the needle as before
     this.reset();
   }
@@ -72,23 +73,14 @@ export class RodNeedle {
     this.armed = false;               // a new needle enters only through the skin: the rod tip must come out first
   }
 
-  // ---------- skin marker (the pen's metal tip) ----------
-  releasePen() {
-    if (!this.penMine) return;
-    this.penMine = false;
-    const pen = this.mr.ctx.pen;
-    if (pen) pen.hide();
-  }
-
-  markerUpdate(on) {
-    const pen = this.mr.ctx.pen;
-    if (!pen) return;
-    if (!on) { this.releasePen(); return; }
-    // move it only when the tip moved (live fluoro redraws on every pen change)
-    if (this.penMine && pen.state === 'rest' && pen.tip.distanceToSquared(this.tipSim) < C.REST_POSE_MIN_M ** 2
-      && pen.dir.angleTo(this.dirSim) < 0.5 * DEG) return;
-    pen.setPose(this.tipSim, this.dirSim, 'rest');
-    this.penMine = true;
+  // ---------- X-ray, out of the skin ----------
+  /** The needle in the hand, near the patient, is on the X-ray. The live picture is made again only when it moved. */
+  heldUpdate() {
+    const mr = this.mr, n = mr.needle, was = !!n.held;
+    n.held = n.state === 'none' && this.onRod && !this.why && this.tipSim.distanceTo(mr.setup.targetWorld()) < C.XRAY_NEAR_M;
+    if (n.held ? was && this.xTip.distanceTo(this.tipSim) < C.XRAY_MOVE_MM / 1000 && this.xDir.angleTo(this.dirSim) < C.XRAY_MOVE_DEG * DEG : !was) return;
+    this.xTip.copy(this.tipSim); this.xDir.copy(this.dirSim);
+    mr.ctx.redraw();
   }
 
   // ---------- messages ----------
@@ -99,7 +91,7 @@ export class RodNeedle {
     const mr = this.mr, needle = mr.needle, B = mr.block, tissue = needle.tissue;
     if (!mr.on || !mr.renderer.xr.isPresenting) return;
     const hand = settings.needleHand, rod = settings.rods[hand];
-    if (hand !== this.hand) { this.removeNeedle(); this.releasePen(); this.reset(); }
+    if (hand !== this.hand) { this.removeNeedle(); this.reset(); }
     // the rod can drive the needle only with a calibrated tip + direction, a placed block, and no calibration running
     const wasOnRod = this.onRod;
     this.why = ''; this.onRod = false;
@@ -108,7 +100,7 @@ export class RodNeedle {
     else if (!rod.hasAxis) this.why = `The ${UPPER(hand)} rod has no calibrated direction. Do step 2 (rod spin) on the RODS page.`;
     else if (!B.frame || !B.P) this.why = 'No block placed: CALIBRATE BLOCK on the BLOCK + PATIENT page. The needle works when the patient lies on the block.';
     if (this.why) {
-      this.removeNeedle(); this.releasePen(); this.waitOut = false;
+      this.removeNeedle(); this.waitOut = false;
       const gr = !mr.cal && rod.hasTip && rod.hasAxis ? mr.rawGrip(hand) : null;
       if (gr) this.pose(gr, rod, dt);                      // no box yet: the needle already lies on the rod
       this.finish();
@@ -148,10 +140,19 @@ export class RodNeedle {
       const gate = entryGate({ armed: this.armed, tipIn, insideMM: hit ? hit.insideMM : null });
       this.armed = gate.armed; this.waitOut = gate.waitOut;
       if (gate.enter) {
-        this.releasePen();
         needle.place(this.E.fromArray(hit.point), this.dirSim);
         this.lastAim.copy(this.dirSim); this.warned = false; this.fullShown = false;
       }
+    }
+
+    // ----- not deep, and the rod crosses the skin elsewhere: the tip slid on the skin, so the needle goes with the rod -----
+    if (needle.state === 'skin' && !needle.isDeep() && rodOffMM(needle.E.toArray(), T, D) > C.SLIDE_MM) {
+      const hit = entryPoint(inBody, T, D);
+      if (hit) {
+        needle.punctures--;                // the same puncture, moved
+        needle.place(this.E.fromArray(hit.point), this.dirSim);
+        this.lastAim.copy(this.dirSim);
+      } else { this.removeNeedle(); this.armed = true; }   // off the skin
     }
 
     if (needle.state === 'skin') {
@@ -170,7 +171,8 @@ export class RodNeedle {
       const real = realDepthMM(needle.E.toArray(), needle.inDir.toArray(), T);
       const st = rodStep({ realMM: real, needleMM: needle.depth, lengthMM: needle.length, boneContact: needle.boneContact });
       if (st.action === 'leave') {
-        this.removeNeedle();             // the tip is 5 mm out: the next frame sees it outside, so it may enter again
+        this.removeNeedle();
+        this.armed = true;               // he pulled it out: it may enter again at once, also when the tip slid and is still under the skin beside it
       } else if (st.action === 'move') {
         needle.advance(st.moveMM);       // a push into bone stops there: needle.onBone = one buzz + tick
       }
@@ -190,12 +192,11 @@ export class RodNeedle {
       }
     }
 
-    // ----- out of the skin: the rod tip resting on the foam is a skin marker for the next SHOT -----
+    // ----- out of the skin: does the rod tip rest on the foam? -----
     if (needle.state !== 'skin') {
       this.rest = restOnFoam(B.frame, this.tipRoom.toArray());
       this.info.restMM = this.rest.hMM;
-      this.markerUpdate(this.rest.on);
-    } else { this.rest = { on: false, hMM: 0 }; this.info.restMM = null; this.releasePen(); }
+    } else { this.rest = { on: false, hMM: 0 }; this.info.restMM = null; }
     this.finish();
   }
 
@@ -212,7 +213,7 @@ export class RodNeedle {
     this.onRod = true;
   }
 
-  /** Out of the skin: draw the needle on the real rod. A drawing only: the state stays 'none' (nothing on the X-ray). */
+  /** Out of the skin: draw the needle on the real rod. A drawing only: the state stays 'none'. */
   drawOnRod() {
     const n = this.mr.needle;
     n.setPoseOnly(this.hub.copy(this.tipSim).addScaledVector(this.dirSim, -n.length * 0.001), this.dirSim);
@@ -221,10 +222,10 @@ export class RodNeedle {
   /** End of every frame: what is drawn, and a redraw of the NEEDLE page of the MR panel when its text changed. */
   finish() {
     const mr = this.mr, n = mr.needle;
-    // the virtual needle always lies on the real rod, in every patient view (not when the rod is not seen); the pen model never
+    // the virtual needle always lies on the real rod, in every patient view (not when the rod is not seen)
     if (n.state === 'none' && this.onRod) this.drawOnRod();
     n.model.visible = n.state !== 'none' || this.onRod;
-    if (this.penMine) mr.ctx.pen.model.visible = false;
+    this.heldUpdate();
     if (mr.page !== 'needle' || mr.cal) return;
     const sig = this.lines().map((l) => l.text).join('|');
     if (sig !== this.sig) { this.sig = sig; mr.dirty = true; }
@@ -246,8 +247,8 @@ export class RodNeedle {
       out.push({ ok: false, text: 'No needle: the rod tip is inside the virtual skin. Pull the rod back out of the foam, then push in again (a needle enters only through the skin).' });
     } else if (!this.why) {
       out.push({ ok: null, text: `Needle out of the skin. Notch ${n.notchClock()} o'clock (stick left/right turns the hub). Push the rod into the foam: the needle enters where the rod tip crosses the virtual skin.` });
-      out.push(this.rest.on ? { ok: true, text: `Rod tip rests on the foam (${this.rest.hMM.toFixed(1)} mm): a SHOT shows it as a skin marker.` }
-        : { ok: null, text: 'Rest the rod tip on the foam (within 3 mm) and take a SHOT to see it as a skin marker.' });
+      out.push(this.rest.on ? { ok: true, text: `Rod tip rests on the foam (${this.rest.hMM.toFixed(1)} mm): the X-ray shows the needle there.` }
+        : { ok: null, text: 'Hold the rod tip on the skin: the X-ray shows the needle, so you can find the entry point.' });
     }
     if (rod.hasTip && rodPastFrontMM(rod) < n.length) out.push({ ok: false, text: `The rod is only ${rodPastFrontMM(rod).toFixed(0)} mm past the controller: the ${n.length} mm needle cannot go fully in.` });
     out.push({ ok: null, text: `Smoothing (One Euro) is ${settings.filter.on ? 'ON' : 'OFF'}. Stick left/right turns the hub. REMOVE NEEDLE, then pull the rod out, starts again.` });

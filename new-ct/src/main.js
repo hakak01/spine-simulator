@@ -124,10 +124,11 @@ function drawImage(size, step, cv, title = '') {
   if (contrast) drr.setContrast(contrast);
   const mk = pen && pen.xray();
   drr.setMarker(mk ? { a: mk.a.applyMatrix4(worldToVol), b: mk.b.applyMatrix4(worldToVol) } : null);
-  if (needle && needle.state !== 'none') {
+  const nx = needle && needle.xray();
+  if (nx) {
     const V = (p) => p.clone().applyMatrix4(worldToVol);
-    const segments = needle.segments().map(([a, b]) => [V(a), V(b)]);
-    const hubW = needle.hub();
+    const segments = nx.segments.map(([a, b]) => [V(a), V(b)]);
+    const hubW = nx.hub;
     const hub = V(hubW), hubEnd = V(hubW.clone().addScaledVector(needle.d, -0.02));
     drr.setNeedle({ segments, hub, hubEnd, radius: needle.radius }, 2 * carm.detR * 1000 * carm.SOD / carm.SID / size);
   } else drr.setNeedle(null);
@@ -847,7 +848,7 @@ async function start() {
     readout();
     const xrCtx = {
       canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, isLive: () => state.live, two, setTwo, savedLabel, contrastHidden: () => !!contrast && contrast.hidden, toggleBones, setView, needle,
-      injectContrast, toggleHideContrast, clearContrast, pen,
+      injectContrast, toggleHideContrast, clearContrast, pen, redraw: penMoved,
       setProc, setRoute, contrastML, setCurved, setFlex, saveCArm, gotoSavedCArm, carm, setup, setRoot, setSide, setPlate, setTilt, setObl, setAlong, along, setupCentre, setupCheck,
       tray: new THREE.Vector3(0.38, TABLE_TOP + 0.03, MIDLINE_Z + 0.36),
       togglePreset: () => setPreset(state.preset === 'AP' ? 'LAT' : 'AP'),

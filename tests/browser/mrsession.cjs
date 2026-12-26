@@ -216,7 +216,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     s.simRoot.updateMatrixWorld(true); const V = s.simRoot.position.constructor, a = t.getWorldPosition(new V()), b = h.getWorldPosition(new V());
     const g = m.ctrl.find((c) => c.source && c.source.handedness === 'right').g, rod = m.rodOf('right');
     const tip = new V().fromArray(rod.tipM).applyQuaternion(g.quaternion).add(g.position), dir = new V().fromArray(rod.axis).applyQuaternion(g.quaternion).normalize();
-    return { on: n.model.visible, state: n.state, xray: n.segments().length, tipMM: a.distanceTo(tip) * 1000, lenMM: a.distanceTo(b) * 1000, deg: a.clone().sub(b).angleTo(dir) * 180 / Math.PI, want: n.length, green: m.markers.right.g.visible, pt: m.soft.patient.visible, pv: document.querySelector('[data-mrview].sel').dataset.mrview }; });
+    return { on: n.model.visible, state: n.state, xray: n.xray ? !!n.xray() : false, tipMM: a.distanceTo(tip) * 1000, lenMM: a.distanceTo(b) * 1000, deg: a.clone().sub(b).angleTo(dir) * 180 / Math.PI, want: n.length, green: m.markers.right.g.visible, pt: m.soft.patient.visible, pv: document.querySelector('[data-mrview].sel').dataset.mrview }; });
   if (ONROD) { await page.evaluate(() => { window.sim.mr.setPatientView('solid'); }); await page.waitForTimeout(200);
     const t = await onRod(); ok(!t.pt && !t.on, 'touching stickers: a SOLID patient and the needle are cleared away');
     await page.evaluate(() => window.sim.mr.setPatientView('hidden')); }
@@ -353,7 +353,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     let n = await ns();
     ok(n.state === 'none', 'rod tip 30 mm above the skin: no needle');
     if (ONROD) { const t = await onRod(); console.log('on rod', JSON.stringify(t));
-      ok(t.on && t.xray === 0 && t.tipMM < 0.5 && t.deg < 0.2 && Math.abs(t.lenMM - t.want) < 0.1 && !t.green, `out of the skin the needle lies on the rod (tip ${t.tipMM.toFixed(2)} mm, ${t.deg.toFixed(2)} deg off), not on the X-ray`); }
+      ok(t.on && t.xray && t.tipMM < 0.5 && t.deg < 0.2 && Math.abs(t.lenMM - t.want) < 0.1 && !t.green, `out of the skin the needle lies on the rod (tip ${t.tipMM.toFixed(2)} mm, ${t.deg.toFixed(2)} deg off) and is on the X-ray`); }
     // push in to 10 mm
     const p0n = n.punct;
     await move(line(-30), line(10), 2, base, c0);
@@ -474,12 +474,36 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     const above = up(geo.rest, 0.06);
     await move(up(here, 0.06), above, 1, base, c0);
     await move(above, geo.rest, 1, base, c0);
-    r = await step('marker', () => { const p = window.sim.pen, x = p.xray(); window.sim.shot(); return { state: p.state, x: !!x, model: p.model.visible, needle: window.sim.needle.state,
+    r = await step('marker', () => { const p = window.sim.pen, x = p.xray(); window.sim.shot(); return { state: p.state, x: !!x, model: p.model.visible, needle: window.sim.needle.state, held: !!window.sim.needle.held,
       tip: p.tip.toArray(), img: !!window.sim.pen.xray() }; });
-    ok(r.state === 'rest' && r.x && !r.model && r.needle === 'none', 'rod tip resting on the foam: the pen\'s metal tip is shown on the SHOT (no pen drawn in the room)');
+    if (ONROD) ok(r.state === 'none' && !r.x && r.needle === 'none' && r.held, 'rod tip resting on the foam: the needle itself is on the X-ray, no pen tip');
+    else ok(r.state === 'rest' && r.x && !r.model && r.needle === 'none', 'rod tip resting on the foam: the pen\'s metal tip is shown on the SHOT (no pen drawn in the room)');
     await move(geo.rest, up(geo.rest, 0.006), 0.6, base, c0);
     r = await step('marker off', () => ({ state: window.sim.pen.state }));
     ok(r.state === 'none', 'rod tip lifted 6 mm: no marker');
+
+    // new-ct/: the needle is laid flat on the skin, slides, then the hub is lifted: it must stay on the rod and on the X-ray
+    if (ONROD) {
+      const up0 = up(geo.rest, 0.006), q75 = await page.evaluate(({ base }) => Q.mul(Q.aa([0, 0, 1], 75 * Math.PI / 180), base), { base });
+      const c75 = await cFor(q75), d75 = await dirFor(q75), T3 = line(3), B10 = T3.map((x, i) => x - d75[i] * 0.01);
+      const lie = () => page.evaluate(() => { const s = window.sim, n = s.needle, R = s.mr.rodNeedle, x = n.xray();
+        return { state: n.state, x: !!x, wait: R.waitOut, off: x ? (n.state === 'skin' ? n.tip() : x.segments[0][0]).distanceTo(R.tipSim) * 1000 : null, depth: n.depth }; });
+      await move(up0, up(T3, 0.03), 0.8, q75, c75); await move(up(T3, 0.03), T3, 0.6, q75, c75);
+      let l = await lie(); ok(l.state === 'skin' && l.x && l.off < 4, `needle laid flat on the skin: in the skin and on the X-ray (${l.off.toFixed(1)} mm from the rod tip)`);
+      await move(T3, B10, 0.6, q75, c75);
+      l = await lie(); ok(l.x && !l.wait && l.off < 4, `slid back 10 mm: still on the X-ray (${l.state}, ${l.off && l.off.toFixed(1)} mm off)`);
+      await move(B10, B10, 0.4, base, c0);
+      l = await lie(); ok(l.x && !l.wait && l.off < 4, `hub lifted: still on the X-ray (${l.state}, ${l.off && l.off.toFixed(1)} mm off)`);
+      const D15 = B10.map((x, i) => x + dR[i] * 0.015);
+      await move(B10, D15, 0.8, base, c0);
+      l = await lie(); ok(l.state === 'skin' && l.depth > 10 && l.off < 4, `pushed 15 mm: the needle goes in (${l.depth.toFixed(1)} mm, ${l.off.toFixed(1)} mm off)`);
+      await move(D15, up(B10, 0.04), 0.8, base, c0);
+      await move(line(-30), line(3), 0.8, base, c0);
+      const side = [T3[0] + 0.02, T3[1], T3[2]], pn = (await ns()).punct;
+      await move(T3, side, 0.8, base, c0);
+      l = await lie(); ok(l.x && l.off < 4 && (await ns()).punct <= pn + 1, `tip slid 20 mm on the skin: the needle goes with it (${l.state}, ${l.off && l.off.toFixed(1)} mm off)`);
+      await move(side, up0, 0.8, base, c0);
+    }
 
     // ----- the patient is shifted while the needle is in: the needle is removed, and no new needle appears until the rod
     // has come out of the virtual skin (a needle enters only through the skin) -----
