@@ -747,11 +747,15 @@ async function start() {
     if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL2.');
     loading.textContent = 'Loading CT scan…';
     const meta = await (await fetch('data/ct.json')).json();
-    const [ct, skinBuf, boneBuf, labels] = await Promise.all([
-      fetchBin('data/ct_u8.bin.gz'), fetchBin('data/skin.bin.gz'), fetchBin('data/bone.bin.gz'), fetchBin('data/labels_u8.bin.gz')]);
+    const xg = meta.xray || meta;   // finer CT, only for the X-ray picture
+    const [ct, skinBuf, boneBuf, labels, xct] = await Promise.all([
+      fetchBin('data/ct_u8.bin.gz'), fetchBin('data/skin.bin.gz'), fetchBin('data/bone.bin.gz'), fetchBin('data/labels_u8.bin.gz'),
+      meta.xray && fetchBin('data/xray_u8.bin.gz')]);
     const [nx, ny, nz] = meta.dims;
     if (ct.length !== nx * ny * nz || labels.length !== ct.length) throw new Error('CT data size is wrong.');
-    const tex = new THREE.Data3DTexture(ct, nx, ny, nz);
+    const xvol = xct || ct;
+    if (xvol.length !== xg.dims[0] * xg.dims[1] * xg.dims[2]) throw new Error('X-ray data size is wrong.');
+    const tex = new THREE.Data3DTexture(xvol, ...xg.dims);
     tex.format = THREE.RedFormat;
     tex.type = THREE.UnsignedByteType;
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
@@ -808,7 +812,7 @@ async function start() {
       lv.appendChild(b);
     });
 
-    drr = new DRR(renderer, tex, meta);
+    drr = new DRR(renderer, tex, xg, meta.spacing);
     goLevel('L4-5');
     setupBase.copy(carm.iso);
     setCamera();

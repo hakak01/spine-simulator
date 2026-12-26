@@ -182,3 +182,5 @@ Things to check on the headset (for session 4):
 - The C-arm screen is in a comfortable place, and the MR panel is readable.
 - The tip marker sits on the real rod tip after importing from the knee app and after own calibration.
 - Rod length past the controller (about 120 mm expected).
+
+- 25 Dec 2026: token rules, file map and read blocks added to CLAUDE.md.

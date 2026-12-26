@@ -110,6 +110,10 @@ Step 3 done (26 Dec 2026), not yet seen by him:
 - `drr.js` uses one `spacing` for both the CT and the contrast grid. Give the contrast part its own spacing (1.5 mm).
 - Labels, needle and contrast stay at 1.5 mm. Both grids start at the same point (centre of voxel 0).
 - Pass: AP, LAT and oblique at L5-S1 line up with the old image to within 1 mm; live fluoro still smooth on the Quest.
+- Done 26 Dec 2026 (`tools/xray_volume.py`, also called by `prepare_new_ct.py`; that full build was not run again). Grid 358 x 301 x 295, 14.0 MB gz.
+  AP, LAT, both obliques, tilted oblique: shift under 0.02 mm, worst ninth of the picture 0.12 mm; contrast in the same place and amount.
+  Live picture on a computer without a graphics card: 159 ms, before 148 ms. NOT checked: the Quest. If it is slow there, delete `xray` from ct.json:
+  the page then uses the 1.5 mm CT.
 
 ## Step 5. TFESI safety structures (all marked "modelled" on screen)
 

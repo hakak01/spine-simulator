@@ -22,7 +22,7 @@ uniform float mOn;                   // marker pen: metal tip from mA to mB
 uniform vec3 mA, mB;
 uniform sampler3D cTex;              // injected contrast (density 0..1) on a small grid
 uniform float cOn, cMu;              // contrast on/off, attenuation of full-strength contrast vs water
-uniform vec3 cOrigin, cDims;         // grid corner (CT voxel index) and size (voxels)
+uniform vec3 cOrigin, cDims, cSp;    // grid corner (needle grid voxel index), size (voxels), mm per voxel
 in vec2 vUv; out vec4 outColor;
 
 // length of the ray inside a cylinder a-b of radius r
@@ -84,7 +84,7 @@ void main() {
     sum *= stepMM;
   }
   if (cOn > 0.5) {
-    vec3 cmin = (cOrigin - 0.5) * spacing, cmax = (cOrigin + cDims - 0.5) * spacing;
+    vec3 cmin = (cOrigin - 0.5) * cSp, cmax = (cOrigin + cDims - 0.5) * cSp;
     vec3 a0 = (cmin - src) / d, a1 = (cmax - src) / d;
     vec3 amin = min(a0, a1), amax = max(a0, a1);
     float cn = max(max(max(amin.x, amin.y), amin.z), 0.0);
@@ -93,8 +93,8 @@ void main() {
       float cstep = 0.75;
       int m = int((cf - cn) / cstep);
       vec3 p = src + d * (cn + 0.5 * cstep);
-      vec3 tc = (p / spacing - cOrigin + 0.5) / cDims;
-      vec3 dtc = (d * cstep / spacing) / cDims;
+      vec3 tc = (p / cSp - cOrigin + 0.5) / cDims;
+      vec3 dtc = (d * cstep / cSp) / cDims;
       float cs = 0.0;
       for (int i = 0; i < 600; i++) {
         if (i >= m) break;
@@ -115,15 +115,17 @@ void main() {
 }`;
 
 export class DRR {
-  constructor(renderer, volTex, meta) {
+  // grid: {dims, spacing} of volTex. cSpacing: mm per voxel of the contrast grid.
+  // Both grids start at the same point (centre of voxel 0).
+  constructor(renderer, volTex, grid, cSpacing = grid.spacing) {
     this.renderer = renderer;
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: VERT, fragmentShader: FRAG,
       uniforms: {
         vol: { value: volTex },
-        dims: { value: new THREE.Vector3(...meta.dims) },
-        spacing: { value: new THREE.Vector3(...meta.spacing) },
+        dims: { value: new THREE.Vector3(...grid.dims) },
+        spacing: { value: new THREE.Vector3(...grid.spacing) },
         src: { value: new THREE.Vector3() }, detC: { value: new THREE.Vector3() },
         detU: { value: new THREE.Vector3() }, detV: { value: new THREE.Vector3() },
         stepMM: { value: 1.0 },
@@ -135,6 +137,7 @@ export class DRR {
         mOn: { value: 0 }, mA: { value: new THREE.Vector3() }, mB: { value: new THREE.Vector3(0, 1, 0) },
         cTex: { value: null }, cOn: { value: 0 }, cMu: { value: 40 },
         cOrigin: { value: new THREE.Vector3() }, cDims: { value: new THREE.Vector3(1, 1, 1) },
+        cSp: { value: new THREE.Vector3(...cSpacing) },
       },
       depthTest: false, depthWrite: false,
     });

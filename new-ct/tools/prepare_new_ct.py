@@ -17,7 +17,7 @@ import fast_simplification
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import spine_anatomy, soft_tissue, sacral, impar          # noqa: E402  (copies of tools/*.py)
+import spine_anatomy, soft_tissue, sacral, impar, xray_volume          # noqa: E402  (copies of tools/*.py)
 from prepare_ct import save_mesh, mesh, centroid_mm       # noqa: E402
 
 CASE = "0104"
@@ -140,6 +140,7 @@ def main():
     meta = {"source": f"CTSpinoPelvic1K v6, case {CASE}, CC BY-NC-SA 4.0, doi:10.5281/zenodo.22139643; CT from TCIA CT COLONOGRAPHY, doi:10.7937/K9/TCIA.2015.NWTESAY1",
             "dims": [int(d) for d in dims], "spacing": [MM] * 3, "encoding": old["encoding"], "labels": old["labels"],
             "landmarks": lm, "anatomy": A, "soft": soft, "bone_parts": parts}
+    meta["xray"] = xray_volume.build(np.asanyarray(ct.dataobj), n, np.array([lo[0], lo[1], 0]) * MM, lab, MM, OUT)[0]
     json.dump(meta, open(os.path.join(OUT, "ct.json"), "w"), indent=1, default=float)
     print("gas painted %.0f mL; grid %s; hiatus %s; scj %s" % (gas.sum() * MM ** 3 / 1000, dims, A["sacral"]["hiatus_centre"], A["impar"]["scj"]["c"]))
 
