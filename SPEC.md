@@ -211,6 +211,9 @@ CANCEL on the other controller stops it), like the rod calibration.
   block (the patient waits in the virtual room). USE SAVED loads the saved
   room positions anyway (then CHECK STICKER 1). A new calibration deletes the
   old anchor.
+- **Cardboard box** (`new-ct/`, 26 Dec 2026): the same 3 stickers and buttons work for a cardboard box in place of the foam
+  block. After CALIBRATE BLOCK a HIDDEN patient is shown with full skin, lying on the box top; while a sticker is touched
+  the patient and table are cleared away (`mr.stickerTouch`) so that the stickers can be seen.
 - **CHECK STICKER 1**: touch sticker 1; distance to the saved one in mm, PASS
   at ≤ 3 mm, else "calibrate again". Saved (`block.check`).
 - **Outline** (OUTLINE toggles it): the block top as a thin line, a coloured
@@ -264,6 +267,9 @@ Code: `src/mr/rodneedle.js` (every frame, from `mr.update`); the decisions are p
   skin), the pen's metal tip is put there (`pen.setPose(..., 'rest')`), so the next SHOT (or live fluoro) shows it. The pen
   model itself is never drawn in MR.
 - The virtual needle is drawn only in GHOST and SOLID view (in HIDDEN view the real rod is the only thing you see).
+  `new-ct/`: it always lies on the real rod, in every view, also in the air and before a box is placed (`RodNeedle.drawOnRod`,
+  `needle.setPoseOnly`: a drawing only, the state stays `none`, so nothing on the X-ray). The green ball and line then show
+  only on the RODS page and during a calibration.
 - Controller not tracked (no pose, or `emulatedPosition`) for 0.2 s: the needle freezes and the red message "Controller not
   seen - look at your hands" shows (repeated every 1.5 s). The filter restarts when the controller is seen again.
 - **NEEDLE page** of the MR panel (third page button): live needle state, depth, notch, lean, bone warning, skin marker

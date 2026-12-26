@@ -176,6 +176,14 @@ export class Needle {
     this.changed();
   }
 
+  // draw the needle at a place without changing its state: MR, the needle on the real rod out of the skin
+  setPoseOnly(hub, d) {
+    const s = this.state;
+    this.state = 'free'; this.hubFree.copy(hub); this.d.copy(d).normalize(); this.tipDir.copy(this.d);
+    this.updateModel();
+    this.state = s;
+  }
+
   // unit vector across the needle (axis pointing into the patient) toward the hub notch
   notchDir(axis = this.tipDir, out = new THREE.Vector3()) {
     out.copy(HEAD).addScaledVector(axis, -HEAD.dot(axis));             // 12 o'clock = toward the head

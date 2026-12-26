@@ -206,6 +206,7 @@ export class Block {
     this.newAnchor();
     changed();                                                          // saved now: a new calibration must not be lost
     this.mr.placeMonitorNow();
+    if (settings.patientView === 'hidden') this.mr.showLayer(0);        // the skin now lies on the box: show it
     this.say(`Block saved: ${cm(f.lengthM)} x ${cm(f.widthM)} cm, corner ${f.angleDeg.toFixed(1)}°. You stand on the patient's `
       + `${UPPER(f.naturalSide)} side (head at stickers 1-2).` + (f.warn.length ? ` ${f.warn.join(' ')}` : ''), !f.warn.length);
   }

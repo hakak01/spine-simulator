@@ -208,7 +208,18 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   await page.evaluate(() => { window.sim.mr.page = 'block'; window.sim.mr.startBlock('cal'); });
   r = await step('block start', () => ({ cal: window.sim.mr.cal, job: window.sim.mr.block.job && window.sim.mr.block.job.kind }));
   ok(r.cal && r.cal.kind === 'block' && r.job === 's1', 'CALIBRATE BLOCK: asks for sticker 1, the needle controller trigger is captured');
+  // new-ct/ only so far: the needle is drawn on the rod out of the skin, the skin shows once the box is calibrated
+  const ONROD = await page.evaluate(() => !!window.sim.needle.setPoseOnly);
+  const onRod = () => page.evaluate(() => { const s = window.sim, m = s.mr, n = s.needle, R = m.rodNeedle, t = n.model.userData.tip, h = n.model.userData.hubG;
+    s.simRoot.updateMatrixWorld(true); const V = s.simRoot.position.constructor, a = t.getWorldPosition(new V()), b = h.getWorldPosition(new V());
+    const g = m.ctrl.find((c) => c.source && c.source.handedness === 'right').g, rod = m.rodOf('right');
+    const tip = new V().fromArray(rod.tipM).applyQuaternion(g.quaternion).add(g.position), dir = new V().fromArray(rod.axis).applyQuaternion(g.quaternion).normalize();
+    return { on: n.model.visible, state: n.state, xray: n.segments().length, tipMM: a.distanceTo(tip) * 1000, lenMM: a.distanceTo(b) * 1000, deg: a.clone().sub(b).angleTo(dir) * 180 / Math.PI, want: n.length, green: m.markers.right.g.visible, pt: m.soft.patient.visible, pv: document.querySelector('[data-mrview].sel').dataset.mrview }; });
+  if (ONROD) { await page.evaluate(() => { window.sim.mr.setPatientView('solid'); }); await page.waitForTimeout(200);
+    const t = await onRod(); ok(!t.pt && !t.on, 'touching stickers: a SOLID patient and the needle are cleared away');
+    await page.evaluate(() => window.sim.mr.setPatientView('hidden')); }
   await touch(S1); await touch(S2); await touch(S3);
+  if (ONROD) { await page.waitForTimeout(400); const t = await onRod(); ok(t.pt && t.pv === 'solid', 'box calibrated from HIDDEN: the skin is shown on the box'); }
   r = await step('block', () => {
     const m = window.sim.mr, B = m.block, f = B.frame, s = window.sim, v = s.setup.targetWorld().applyMatrix4(s.simRoot.matrixWorld);
     const T = s.needle.tissue, sim = s.setup.targetWorld(); let y = sim.y + 0.25; while (y > sim.y && !T.inBody(sim.clone().setY(y))) y -= 0.0005;
@@ -339,6 +350,8 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     await move(line(-30), line(-30), 0.2, base, c0);
     let n = await ns();
     ok(n.state === 'none', 'rod tip 30 mm above the skin: no needle');
+    if (ONROD) { const t = await onRod(); console.log('on rod', JSON.stringify(t));
+      ok(t.on && t.xray === 0 && t.tipMM < 0.5 && t.deg < 0.2 && Math.abs(t.lenMM - t.want) < 0.1 && !t.green, `out of the skin the needle lies on the rod (tip ${t.tipMM.toFixed(2)} mm, ${t.deg.toFixed(2)} deg off), not on the X-ray`); }
     // push in to 10 mm
     const p0n = n.punct;
     await move(line(-30), line(10), 2, base, c0);
@@ -420,7 +433,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     await page.evaluate(() => window.sim.mr.setPatientView('hidden')); await page.waitForTimeout(300);
     let vis = (await ns()).visible;
     await page.evaluate(() => window.sim.mr.setPatientView('ghost')); await page.waitForTimeout(300);
-    ok(!vis && (await ns()).visible, 'needle drawn in GHOST view, not in HIDDEN view');
+    ok(vis === ONROD && (await ns()).visible, ONROD ? 'needle drawn in GHOST and in HIDDEN view' : 'needle drawn in GHOST view, not in HIDDEN view');
     await page.evaluate(() => tap('right', 'trigger')); await page.waitForTimeout(500);
     r = await step('contrast', () => ({ anim: !!window.sim.contrast.anim, cread: document.getElementById('cread').textContent }));
     ok(r.anim && !/needle tip/.test(r.cread), 'trigger on the needle controller injects contrast through the rod-driven needle');

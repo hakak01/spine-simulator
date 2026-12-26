@@ -46,6 +46,7 @@ export class RodNeedle {
     this.placeKey = ''; this.sig = '';
     this.armed = false;               // the rod tip was seen outside the virtual skin since the last removal: it may enter
     this.waitOut = false;             // no needle, and the tip is still inside the skin: "pull the rod back out"
+    this.onRod = false;               // the rod's pose is known: out of the skin the virtual needle is drawn on the rod
   }
 
   // ---------- session ----------
@@ -100,13 +101,16 @@ export class RodNeedle {
     const hand = settings.needleHand, rod = settings.rods[hand];
     if (hand !== this.hand) { this.removeNeedle(); this.releasePen(); this.reset(); }
     // the rod can drive the needle only with a calibrated tip + direction, a placed block, and no calibration running
-    this.why = '';
+    const wasOnRod = this.onRod;
+    this.why = ''; this.onRod = false;
     if (mr.cal) this.why = 'Paused: a calibration or touch is running.';
     else if (!rod.hasTip) this.why = `The ${UPPER(hand)} rod (needle) has no calibrated tip. Calibrate it on the RODS page.`;
     else if (!rod.hasAxis) this.why = `The ${UPPER(hand)} rod has no calibrated direction. Do step 2 (rod spin) on the RODS page.`;
     else if (!B.frame || !B.P) this.why = 'No block placed: CALIBRATE BLOCK on the BLOCK + PATIENT page. The needle works when the patient lies on the block.';
     if (this.why) {
       this.removeNeedle(); this.releasePen(); this.waitOut = false;
+      const gr = !mr.cal && rod.hasTip && rod.hasAxis ? mr.rawGrip(hand) : null;
+      if (gr) this.pose(gr, rod, dt);                      // no box yet: the needle already lies on the rod
       this.finish();
       return;
     }
@@ -122,6 +126,7 @@ export class RodNeedle {
     const g = mr.rawGrip(hand);
     if (!g) {
       this.lostFor += dt;
+      this.onRod = wasOnRod && this.lostFor < C.TRACK_LOST_S;   // a frame or two without a pose: no flicker
       if (this.lostFor >= C.TRACK_LOST_S) {
         this.tracked = false;                              // frozen: the needle stays where it is
         if (nowMs - this.lostMsgAt > C.TRACK_MSG_S * 1000) { this.lostMsgAt = nowMs; this.say(C.MSG_LOST, C.TRACK_MSG_S + 0.5, 'red'); }
@@ -131,14 +136,7 @@ export class RodNeedle {
     }
     if (!this.tracked) { this.filter.reset(); this.tracked = true; this.lastAim.set(0, 0, 0); }
     this.lostFor = 0;
-    const f = settings.filter, tipM = new THREE.Vector3().fromArray(rod.tipM);
-    let pos = g.position, quat = g.quaternion;
-    if (f.on) { this.filter.update(g.position, g.quaternion, dt, f.minCutoffHz, f.beta, tipM.length()); pos = this.filter.position; quat = this.filter.quaternion; }
-    this.tipRoom.copy(tipM).applyQuaternion(quat).add(pos);
-    this.dirRoom.fromArray(rod.axis).applyQuaternion(quat).normalize();
-    this.inv.copy(mr.simRoot.matrixWorld).invert();
-    this.tipSim.copy(this.tipRoom).applyMatrix4(this.inv);
-    this.dirSim.copy(this.dirRoom).transformDirection(this.inv);
+    this.pose(g, rod, dt);
 
     const inBody = B.inBody;
     const T = this.tipSim.toArray(), D = this.dirSim.toArray();
@@ -201,11 +199,31 @@ export class RodNeedle {
     this.finish();
   }
 
+  /** Smoothed rod tip and direction, in the room and in the sim world. */
+  pose(g, rod, dt) {
+    const f = settings.filter, tipM = new THREE.Vector3().fromArray(rod.tipM);
+    let pos = g.position, quat = g.quaternion;
+    if (f.on) { this.filter.update(g.position, g.quaternion, dt, f.minCutoffHz, f.beta, tipM.length()); pos = this.filter.position; quat = this.filter.quaternion; }
+    this.tipRoom.copy(tipM).applyQuaternion(quat).add(pos);
+    this.dirRoom.fromArray(rod.axis).applyQuaternion(quat).normalize();
+    this.inv.copy(this.mr.simRoot.matrixWorld).invert();
+    this.tipSim.copy(this.tipRoom).applyMatrix4(this.inv);
+    this.dirSim.copy(this.dirRoom).transformDirection(this.inv);
+    this.onRod = true;
+  }
+
+  /** Out of the skin: draw the needle on the real rod. A drawing only: the state stays 'none' (nothing on the X-ray). */
+  drawOnRod() {
+    const n = this.mr.needle;
+    n.setPoseOnly(this.hub.copy(this.tipSim).addScaledVector(this.dirSim, -n.length * 0.001), this.dirSim);
+  }
+
   /** End of every frame: what is drawn, and a redraw of the NEEDLE page of the MR panel when its text changed. */
   finish() {
     const mr = this.mr, n = mr.needle;
-    // the virtual needle is drawn only when the patient is (HIDDEN: just the real rod and the C-arm image); the pen model never
-    n.model.visible = n.state !== 'none' && settings.patientView !== 'hidden';
+    // the virtual needle always lies on the real rod, in every patient view (not when the rod is not seen); the pen model never
+    if (n.state === 'none' && this.onRod) this.drawOnRod();
+    n.model.visible = n.state !== 'none' || this.onRod;
     if (this.penMine) mr.ctx.pen.model.visible = false;
     if (mr.page !== 'needle' || mr.cal) return;
     const sig = this.lines().map((l) => l.text).join('|');

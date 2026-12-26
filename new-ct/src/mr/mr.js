@@ -220,9 +220,9 @@ class MRMode {
 
   // runs after every anatomy-view change in MR (src/softtissue.js apply())
   afterSoft(v) {
-    const soft = this.soft, pv = settings.patientView;
-    soft.patient.visible = pv !== 'hidden';
-    this.room.slice(1).forEach((r) => { r.visible = settings.showTable && pv !== 'hidden'; });
+    const soft = this.soft, pv = settings.patientView, shown = pv !== 'hidden' && !this.stickerTouch;
+    soft.patient.visible = shown;
+    this.room.slice(1).forEach((r) => { r.visible = settings.showTable && shown; });
     if (pv === 'ghost') {                              // skin 25 % + bones (+ the anatomy view's inner parts)
       const m = soft.skinMat;
       m.transparent = true; m.opacity = Math.min(v.skin, C.GHOST_SKIN_OPACITY); m.depthWrite = false; m.needsUpdate = true;
@@ -330,7 +330,8 @@ class MRMode {
   updateMarkers() {
     for (const h of HANDS) {
       const m = this.markers[h], rod = this.rodOf(h);
-      const show = (h === settings.needleHand || (this.cal && this.cal.hand === h)) && rod.hasTip;
+      const covered = this.needle.model.visible && !this.cal && this.page !== 'rod';   // the virtual needle lies there instead
+      const show = (h === settings.needleHand || (this.cal && this.cal.hand === h)) && rod.hasTip && !covered;
       const g = show ? this.rawGrip(h) : null;
       m.g.visible = !!g;
       if (!g) continue;
@@ -722,6 +723,8 @@ class MRMode {
     }
     this.block.update(performance.now() / 1000);
     this.updateCal(performance.now() / 1000);
+    const j = this.block.job, touch = !!j && j.kind !== 'skin';
+    if (touch !== !!this.stickerTouch) { this.stickerTouch = touch; this.applyView(); }   // the patient would cover the stickers
     this.updateMarkers();
     this.rodNeedle.update(dt, performance.now());      // after the block: the patient's place is current
     const now = performance.now();
