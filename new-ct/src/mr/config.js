@@ -11,7 +11,6 @@ export const MR_UA_PATTERN = /OculusBrowser|Quest/i;     // Quest Browser user a
 export const MR_URL_FLAG = 'mr';                         // ?mr=1 also shows MR (testing on other browsers)
 // session options, as Kn33-arthos js/xr.js
 export const MR_SESSION_INIT = { optionalFeatures: ['local-floor', 'anchors'] };
-export const MR_SHOW_CARM_MODEL = false;                 // the virtual C-arm hides the real block, so it is off in MR
 
 // ---------- patient view ----------
 export const PATIENT_VIEWS = ['hidden', 'ghost', 'solid'];
@@ -21,6 +20,7 @@ export const GHOST_SKIN_OPACITY = 0.25;                  // GHOST: skin at 25 % 
 // The screen starts just beyond the far side of the block, in the line of sight, facing the user.
 export const BLOCK_HALF_WIDTH_M = 0.15;                  // block centre to its far edge (30 cm wide block)
 export const MONITOR_BEYOND_FAR_EDGE_M = 0.2;            // screen this far beyond the far edge (horizontal)
+export const MONITOR_BEYOND_CARM_M = 0.65;               // ... with the C-arm model shown: behind the C (it reaches 0.6-0.73 m)
 export const MONITOR_SCREEN_ABOVE_TOP_M = 0.45;          // screen centre this high above the block top / skin
 export const MONITOR_SCREEN_Y_IN_GROUP_M = 0.03;         // the screen centre sits this high in the monitor group (src/xr.js)
 
@@ -37,6 +37,10 @@ export const STICK_DEAD = 0.15;                          // stick dead zone (sam
 export const HUB_TURN_RAD_PER_S = Math.PI / 2;           // needle controller stick left/right (same as VR)
 export const CARM_TURN_DEG_PER_S = [30, 20];             // C-arm controller stick: oblique, tilt (same as VR)
 export const CARM_MOVE_M_PER_S = 0.08;                   // C-arm controller trigger + stick: move (same as VR)
+// holding the C-arm model with the grip (carmgrab.js)
+export const CARM_GRAB_REACH_M = 2;                      // the laser holds it up to this far away
+export const CARM_GRAB_BACK_M = 0.1;                     // the laser starts this far behind the controller: a hand ON the C-arm holds it too
+export const CARM_GRAB_TILT_MIN_SIDE = 0.35;             // within about 20 degrees of a lateral the hand only changes the oblique
 
 // ---------- rod (needle) calibration ----------
 // Grip point (middle of the handle) to the controller front, measured on the user's Quest 3 (Kn33-arthos js/settings.js)

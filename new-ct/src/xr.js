@@ -402,7 +402,9 @@ export async function setupXR(renderer, scene, ctx) {
       if (edge(1) && grabbedBy !== c && heldNeedle !== c && heldPen !== c) {
         ray.ray.origin.copy(pos); ray.ray.direction.copy(fwd);
         const penGrip = pen.state !== 'none' ? pen.tip.clone().addScaledVector(pen.dir, -0.06) : null;
-        if (!grabbedBy && ray.intersectObject(monitor, true).length) { c.attach(monitor); grabbedBy = c; }
+        const scr = ray.intersectObject(monitor, true)[0];
+        if (mr && ctx.mr.grabCarm(src, c, scr ? scr.distance : Infinity)) { /* MR: this controller holds the C-arm */ }
+        else if (!grabbedBy && scr) { c.attach(monitor); grabbedBy = c; }
         else if (mr) ctx.mr.grip(src);   // MR: no tray needle or pen (C-arm controller grip = next view)
         else if (!heldPen && penGrip && penGrip.distanceTo(pos) < 0.13) { heldPen = c; pen.lift(); }
         else if (!heldNeedle) {

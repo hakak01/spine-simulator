@@ -54,15 +54,17 @@ export class CArm {
 
 function buildModel(c) {
   const g = new THREE.Group();
-  const grey = new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.6, metalness: 0.1 });
+  const grey = new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide });   // both sides: MR can hold it from inside
   const dark = new THREE.MeshStandardMaterial({ color: 0x3a4250, roughness: 0.7 });
   // tube (below the table)
   const tube = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.2), grey);
   tube.position.y = -c.SOD - 0.03;
+  tube.name = 'tube';       // names: the parts that MR can hold (src/mr/carmgrab.js)
   g.add(tube);
   // detector (above the patient)
   const det = new THREE.Mesh(new THREE.CylinderGeometry(c.detR + 0.04, c.detR + 0.04, 0.09, 40), grey);
   det.position.y = c.SID - c.SOD + 0.045;
+  det.name = 'detector';
   g.add(det);
   const face = new THREE.Mesh(new THREE.CircleGeometry(c.detR, 40), dark);
   face.rotation.x = Math.PI / 2;
@@ -75,7 +77,9 @@ function buildModel(c) {
   arc.rotateZ(-Math.PI / 2);
   arc.rotateY(Math.PI / 2);
   arc.translate(0, (y0 + y1) / 2, 0);
-  g.add(new THREE.Mesh(arc, grey));
+  const cMesh = new THREE.Mesh(arc, grey);
+  cMesh.name = 'c';
+  g.add(cMesh);
   // beam (faint cone) and central ray
   const len = c.SID;
   const cone = new THREE.ConeGeometry(c.detR, len, 40, 1, true);

@@ -100,6 +100,32 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     ok(r.on && r.off && r.hid && Math.abs(r.legFloor) < 1e-6, 'table: moves with the patient, button, hidden with the patient, leg on the floor');
   }
 
+  // C-arm model in MR (new-ct/ only so far): hold it with the left grip. Detector = swing, the C = slide, off = grip is "next view" again
+  if (await page.evaluate(() => window.sim.mr.panel.widgets.some((k) => k.id === 'v_carm'))) {
+    const at = (x, y, z) => page.evaluate((o) => { const i = window.sim.carm.iso0 || (window.sim.carm.iso0 = window.sim.carm.iso.clone()); setPose('left', [i.x + o[0], i.y + o[1], i.z + o[2]], [0, 0, 0, 1]); }, [x, y, z]).then(() => page.waitForTimeout(300));
+    const grip = (v) => page.evaluate((k) => window.__xrd.controllers.left.updateButtonValue('squeeze', k), v).then(() => page.waitForTimeout(300));
+    const get = (name) => step(name, () => { const s = window.sim, c = s.carm, d = c.iso.clone().sub(c.iso0), g = s.mr.carmGrab.held; return { obl: c.obl, tilt: c.tilt, d: d.toArray(), held: g && g.part, on: c.model.visible, view: s.soft.view, laser: s.mr.ctrl.find((k) => k.source && k.source.handedness === 'left').c.userData.line.material.opacity }; });
+    await page.evaluate(() => { window.sim.setPreset('AP'); window.sim.mr.setPatientView('ghost'); });
+    const near = (x, y, t) => Math.abs(x - y) < t, ang = (z, x = 0) => Math.atan2(z, Math.hypot(0.445, x)) * 180 / Math.PI;
+    await at(0, 0.445, 0.6); const a0 = await get('point at the detector'); await grip(1);
+    await at(0, 0.445, 0.7); const a1 = await get('detector 10 cm to the left side');
+    await at(0.1, 0.445, 0.7); const a2 = await get('detector 10 cm to the feet');
+    await at(0, 0.445, 1.6); await at(0, -0.6, 0.8); const a3 = await get('past the lateral, under the table'); await at(0, 0.445, 0.6); const a4 = await get('back');
+    ok(a0.on && a0.laser === 0.9 && a1.held === 'detector' && a1.view === a0.view, 'C-arm shown in MR, yellow laser, grip holds the detector (the layer stays)');
+    ok(near(a1.obl, ang(0.255) - ang(0.155), 0.3) && near(a1.tilt, 0, 0.1), `detector swings with the hand: oblique ${a1.obl.toFixed(1)}`);
+    ok(near(a2.tilt, -Math.atan2(0.1, 0.445) * 180 / Math.PI, 0.3), `detector to the feet = caudal tilt ${a2.tilt.toFixed(1)}`);
+    ok(a3.obl === 95 && near(a3.tilt, 0, 0.1) && near(a4.obl, 0, 0.1) && near(a4.tilt, 0, 0.1), 'past the limit (95) and back: the C comes back with the hand');
+    await grip(0); await at(0, 0.445, 0.8); const a5 = await get('let go'); ok(!a5.held && near(a5.obl, 0, 0.1), 'grip released: the C-arm stays');
+    await at(0, -0.085, 0.6); await grip(1); await at(0.05, -0.085, 0.63); const b1 = await get('the C held: 5 cm to the feet, 3 cm to the left'); await grip(0);
+    ok(b1.held === 'c' && near(b1.d[0], 0.05, 0.001) && near(b1.d[1], 0, 0.001) && near(b1.d[2], 0.03, 0.001) && near(b1.obl, 0, 0.01), 'the C slides with the hand, no turn');
+    await page.screenshot({ path: OUT + 'mr-carm.png' });
+    await page.evaluate(() => { const s = window.sim; s.carm.iso.copy(s.carm.iso0); s.moveCArm(0, 0); s.mr.toggleCarm(); });
+    await page.evaluate(() => setPose('left', [-0.25, 1.0, -0.2], Q.aa([1, 0, 0], -Math.PI / 2))); await page.waitForTimeout(300);
+    await grip(1); await grip(0); const b2 = await get('C-ARM off'); ok(!b2.on && !b2.held && b2.view !== a0.view, 'C-ARM off: hidden, grip = next layer');
+    await page.evaluate(() => { const m = window.sim.mr; m.toggleCarm(); m.setPatientView('hidden'); });
+    await page.waitForTimeout(300);
+  }
+
   // ---------- rod calibration of the RIGHT controller: pivot, then spin ----------
   const TIP = [0.02, -0.03, -0.165], DENT = [0.3, 0.85, -0.25];
   await page.evaluate(() => window.sim.mr.startCalib('right'));

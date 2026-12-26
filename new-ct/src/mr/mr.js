@@ -15,6 +15,7 @@ import { PIVOT_LIMITS, AXIS_LIMITS, swingDegFromMean } from './calibmath.js';
 import { kneeRods, rodPastFrontMM, tipCheck } from './rodmath.js';
 import { Block } from './block.js';
 import { RodNeedle } from './rodneedle.js';
+import { CarmGrab } from './carmgrab.js';
 
 const HANDS = ['right', 'left'];
 const UPPER = (h) => h.toUpperCase();
@@ -52,7 +53,7 @@ class MRMode {
     this.calHand = settings.needleHand;   // which controller's rod the calibration buttons act on
     this.note = null;          // last message on the panel: { ok, text }
     this.dirty = true; this.lastDraw = 0; this.placeIn = 0; this.exitArmed = -1e9; this.helpOn = true;
-    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient) | 'needle' (the rod-driven needle) | 'view' (layers + table)
+    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient) | 'needle' (the rod-driven needle) | 'view' (layers, table, C-arm)
     // controllers: our own listeners on the same three.js objects that src/xr.js uses
     this.ctrl = [0, 1].map((i) => {
       const s = { c: o.renderer.xr.getController(i), g: o.renderer.xr.getControllerGrip(i), source: null };
@@ -63,6 +64,7 @@ class MRMode {
     this.buildMarkers();
     this.block = new Block(this);
     this.rodNeedle = new RodNeedle(this);
+    this.carmGrab = new CarmGrab(this);
     this.buildHelp();
     this.buildPanel();
     this.buildPage();
@@ -85,7 +87,9 @@ class MRMode {
   input(src, io) {
     const { edge, ax, ay, pressed, pb, dt } = io, ctx = this.ctx;
     if (this.role(src) === 'carm') {
-      if (ax || ay) {
+      const c = this.ctrl.find((s) => s.source === src).c, held = this.carmGrab.update(pressed[C.BTN.grip]);
+      if (held || (!pb && this.carmGrab.hit(c))) { c.userData.line.material.color.set(0xffe066); c.userData.line.material.opacity = 0.9; }   // yellow: grip holds the C-arm
+      if (!held && (ax || ay)) {
         if (pressed[C.BTN.trigger] && !pb) ctx.panCArm(ax * C.CARM_MOVE_M_PER_S * dt, -ay * C.CARM_MOVE_M_PER_S * dt);
         else ctx.moveCArm(ax * C.CARM_TURN_DEG_PER_S[0] * dt, -ay * C.CARM_TURN_DEG_PER_S[1] * dt);
       }
@@ -99,7 +103,13 @@ class MRMode {
       // stick up/down: nothing in MR (the rod advances the needle)
     }
   }
-  /** Grip pressed, not on the C-arm screen: the C-arm controller steps the anatomy view. */
+  /** Grip pressed: does this controller point at the C-arm (nearer than the screen)? Then it holds it. */
+  grabCarm(src, c, screenDist) {
+    if (this.role(src) !== 'carm' || !this.carmGrab.start(c, screenDist)) return false;
+    this.pulse(src.handedness, ...C.BUZZ_CLICK);
+    return true;
+  }
+  /** Grip pressed, not on the C-arm or its screen: the C-arm controller steps the anatomy view. */
   grip(src) { if (this.role(src) === 'carm') this.showLayer(this.soft.view + 1); }
 
   // ---------- entering and leaving ----------
@@ -129,7 +139,7 @@ class MRMode {
     scene.background = null;                          // passthrough: the real room shows behind
     this.room.forEach((r) => { r.visible = false; });  // virtual floor and table (afterSoft() shows the table with the patient)
     this.room.slice(1).forEach((r) => this.simRoot.add(r));   // the table moves with the patient on the block
-    this.carmModel.visible = C.MR_SHOW_CARM_MODEL;
+    this.carmModel.visible = settings.showCarm;
     if (this.setup.proc !== 'tfesi') this.ctx.setProc('tfesi');   // MR is for TFESI only
     const procBtn = xr.panel.widgets.find((k) => k.id === 'proc');
     if (procBtn) procBtn.when = () => !this.on;
@@ -156,6 +166,7 @@ class MRMode {
     scene.background = s.bg;
     this.room.forEach((r, i) => { scene.add(r); r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
+    this.carmGrab.held = null;
     xr.monitor.position.copy(s.monPos); xr.monitor.quaternion.copy(s.monQuat);   // VR keeps its own screen place
     xr.helpPlane.material.map = s.help; xr.helpPlane.material.needsUpdate = true;
     xr.helpPlane.visible = true;
@@ -194,6 +205,19 @@ class MRMode {
     leg.position.y = h - h * leg.scale.y / 2;
   }
 
+  /** The C is on the side away from the user (it is built on the patient's right). */
+  fitCarm() {
+    const far = this.block.P && settings.standSide === 'right';
+    this.carmModel.children.find((m) => m.name === 'c').rotation.y = far ? Math.PI : 0;
+  }
+
+  toggleCarm() {
+    settings.showCarm = !settings.showCarm; changed();
+    if (!this.on) return;
+    this.carmModel.visible = settings.showCarm;
+    this.placeMonitorNow();                           // the screen stays behind the C
+  }
+
   // runs after every anatomy-view change in MR (src/softtissue.js apply())
   afterSoft(v) {
     const soft = this.soft, pv = settings.patientView;
@@ -223,7 +247,9 @@ class MRMode {
     if (s && mesh.parent !== s.g) s.g.add(mesh);
   }
 
-  // ---------- C-arm screen: just beyond the far side of the block, facing the user ----------
+  // ---------- C-arm screen: just beyond the far side of the block (or behind the C-arm model), facing the user ----------
+  monitorGap() { return settings.showCarm ? C.MONITOR_BEYOND_CARM_M : C.MONITOR_BEYOND_FAR_EDGE_M; }
+
   placeMonitor(head) {
     const m = this.xr.monitor;
     if (m.parent !== this.scene) return;              // being carried by a controller
@@ -234,7 +260,7 @@ class MRMode {
     const far = new THREE.Vector3(target.x - head.x, 0, target.z - head.z);
     if (far.lengthSq() < 1e-6) far.set(0, 0, -1);
     far.normalize();
-    m.position.copy(top).addScaledVector(far, C.BLOCK_HALF_WIDTH_M + C.MONITOR_BEYOND_FAR_EDGE_M);
+    m.position.copy(top).addScaledVector(far, C.BLOCK_HALF_WIDTH_M + this.monitorGap());
     m.position.y = top.y + C.MONITOR_SCREEN_ABOVE_TOP_M - C.MONITOR_SCREEN_Y_IN_GROUP_M;
     m.lookAt(head);
   }
@@ -473,7 +499,8 @@ class MRMode {
     if (cal && cal.kind === 'block') return this.block.lines();
     if (!cal && this.page === 'block') return this.block.lines();
     if (!cal && this.page === 'needle') return this.rodNeedle.lines();
-    if (!cal && this.page === 'view') return [{ ok: null, text: 'Press a layer to see it. PATIENT HIDDEN (top row) hides the patient and the table, so you see your hands and the block.' }];
+    if (!cal && this.page === 'view') return [{ ok: null, text: 'Press a layer to see it. PATIENT HIDDEN (top row) hides the patient and the table, so you see your hands and the block.' },
+      { ok: null, text: `C-ARM: point at it with the ${UPPER(other(settings.needleHand))} controller (the laser turns yellow) and hold GRIP. Detector or tube: swing it. The C: slide it.` }];
     if (!cal) {
       out.push(...this.rodLines());
       if (this.note) out.push(this.note);
@@ -529,7 +556,7 @@ class MRMode {
     P.button('clear', 206, 220, 170, 58, 'CLEAR CONTRAST', () => this.ctx.clearContrast());
     P.button('help', 388, 220, 170, 58, 'HELP CARD', () => this.setHelp(!this.helpOn), () => this.helpOn);
     P.button('screen', 570, 220, 174, 58, 'SCREEN HERE', () => { const hp = this.headPos(); if (hp) this.placeMonitor(hp); });
-    // four pages: LAYERS (anatomy layers, table), RODS (rod calibration), BLOCK + PATIENT (block calibration, session 2), NEEDLE (the rod-driven needle, session 3)
+    // four pages: LAYERS (anatomy layers, C-arm, table), RODS (rod calibration), BLOCK + PATIENT (block calibration, session 2), NEEDLE (the rod-driven needle, session 3)
     P.button('pg_rod', 24, 296, 171, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
     P.button('pg_block', 207, 296, 171, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
     P.button('pg_needle', 390, 296, 171, 54, 'NEEDLE', () => { this.page = 'needle'; this.dirty = true; }, () => this.page === 'needle');
@@ -537,6 +564,7 @@ class MRMode {
     // LAYERS page
     VIEWS.forEach((v, i) => P.button(`v_${i}`, 24 + (i % 3) * 244, 366 + Math.floor(i / 3) * 70, 232, 58, v.name.toUpperCase(), () => this.showLayer(i),
       () => settings.patientView !== 'hidden' && this.soft.view === i));
+    P.button('v_carm', 268, 506, 232, 58, 'C-ARM', () => this.toggleCarm(), () => settings.showCarm);
     P.button('v_table', 512, 506, 232, 58, 'TABLE', () => { settings.showTable = !settings.showTable; changed(); this.applyView(); }, () => settings.showTable);
     // RODS page
     HANDS.forEach((hd, i) => P.button(`ch_${hd}`, 24 + i * 364, 366, 356, 58, `ROD ON ${UPPER(hd)} CONTROLLER`, () => { this.calHand = hd; this.dirty = true; }, () => this.calHand === hd));
@@ -610,7 +638,7 @@ class MRMode {
     const lines = [
       ['#9fe3ff', `MIXED REALITY (TFESI) · needle = ${UPPER(n)} controller (the rod)`],
       ['#cfe8ff', `${UPPER(n)}: stick left/right turn hub · trigger inject contrast · stick click hide`],
-      ['#cfe8ff', `${UPPER(c)} = C-arm: stick rotate / tilt (hold trigger: move the C-arm)`],
+      ['#cfe8ff', `${UPPER(c)} = C-arm: stick rotate / tilt (+ trigger: move), or hold it with GRIP`],
       ['#cfe8ff', `${UPPER(c)}: ${aName(c)} shot · ${bName(c)} AP / LAT · stick click live · grip next view`],
       ['#cfe8ff', 'The rod IS the needle: push it in the foam. Bone stops the virtual one'],
       ['#cfe8ff', 'Point at a button + trigger to press it. Screen: point + hold grip'],

@@ -300,7 +300,7 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
   foramen under the centre, skin on the top), shift and its limit, skin match
   and its limit, sticker check; session 3 adds the entry point, real depth, the needle step rules and the foam rest
   check; session 4 adds `entryGate`, the "only through the skin" rule).
-- `APP=new-ct/ node tests/browser/mrsession.cjs` tests the copy with the new CT (also its LAYERS page and table).
+- `APP=new-ct/ node tests/browser/mrsession.cjs` tests the copy with the new CT (also its LAYERS page, table and C-arm).
 - Browser: the page still loads in phone mode and VR mode with no console
   errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
   (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
@@ -322,9 +322,10 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
 3. Feature 4 (done).
 4. Fixes after the user's headset test (LAYERS page and table done in `new-ct/`, 26 Dec 2026). Part 1 (done, before the headset notes): the missing tests, the "only
    through the skin" entry rule, the headset checklist `docs/mr-headset-test.md`. Part 2: the fixes from the notes.
-5. (plan, waits for his OK; `new-ct/` first) C-arm in MR: a C-ARM on/off button; grab with the C-arm controller's grip:
-   detector or tube = swing (oblique / tilt, limits as `moveCArm`), the C = slide (`panCArm`). The C goes on the side away from the
-   user (`standSide`), and the screen moves further back so that the C does not cut it (now 35 cm from the centre, the C needs about 60).
+5. C-arm in MR (done in `new-ct/` only, 26 Dec 2026; `carmgrab.js`): C-ARM on/off button on the LAYERS page (`settings.showCarm`, on at
+   first). C-arm controller: point at the model or touch it (the laser turns yellow) and hold grip. Detector or tube = swing (`beamAngles`,
+   then `moveCArm`, so the same limits: oblique 95, tilt 45; within about 20 degrees of a lateral only the oblique changes). The C = slide
+   (`panCArm`). A grip that misses it = next layer. The C is on the side away from the user (`fitCarm`). Screen behind the C (`monitorGap`).
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

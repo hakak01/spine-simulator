@@ -87,6 +87,7 @@ export class Block {
     }
     root.updateMatrixWorld(true);
     this.mr.fitLeg();
+    this.mr.fitCarm();
     this.drawOutline();
     this.mr.dirty = true;
   }
@@ -123,7 +124,7 @@ export class Block {
   monitorSpot(out) {
     const f = this.frame;
     if (!f) return null;
-    const d = f.widthM / 2 + C.MONITOR_BEYOND_FAR_EDGE_M;
+    const d = f.widthM / 2 + this.mr.monitorGap();
     out.set(f.centre[0] + f.far[0] * d, f.centre[1] + C.MONITOR_SCREEN_ABOVE_TOP_M - C.MONITOR_SCREEN_Y_IN_GROUP_M, f.centre[2] + f.far[2] * d);
     return out;
   }

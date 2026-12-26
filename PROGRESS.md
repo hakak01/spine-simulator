@@ -8,13 +8,14 @@
   nerves were 3-6 mm off. All 6 TFESI targets: epidural, clear path. Not yet tested by the user.
 - New CT Step 3: flavum, facet capsule and cartilage, foraminal fat, veins, ganglion shape, L3-4 to L5-S1 (26 Dec 2026). Two new
   views: "Ligaments" and "Foramen" (see-through bone). 0% deeper than 1 mm in bone, 108k extra triangles. Not yet tested by the user.
-- MR LAYERS page (26 Dec 2026, `new-ct/` only): a button for each layer, and a table under the patient (TABLE on/off). Not yet tested by the user.
+- MR on the test page (26 Dec 2026, `new-ct/` only, online on main): LAYERS page, a button per layer, table under the patient, C-arm that he can hold and move (`new-ct/src/mr/carmgrab.js`). C-ARM and TABLE on/off buttons. 90 emulated Quest checks pass. Not yet tested by the user.
 - New CT Step 4: X-ray made from a 1.0 mm CT (`new-ct/data/xray_u8.bin.gz`, 14 MB; `new-ct/tools/xray_volume.py`). Same place as the old image (0.02 mm; worst corner 0.12 mm), 24-47% more fine detail. Not yet tested by the user.
 
 ## Decisions
 - MR: a needle enters only when the rod tip was first seen outside the skin, or under 1 mm in (`entryGate`).
 - MR layers: choosing a layer shows a HIDDEN patient (sets SOLID); before, layers changed but nothing was seen. The table hides with the
   patient, moves with the block, its leg reaches the real floor. MR fixes go in `new-ct/` first (the live version is not changed).
+- MR C-arm: C-arm controller grip. Detector / tube = swing, the C = slide in the picture plane. Screen 80 cm from the block centre (35 cm with the C-arm off).
 - New CT: CTSpinoPelvic1K case 0104, male, 50 y, prone. All work stays in `new-ct/`; the live version is not changed.
   Simulator grid stays 1.5 mm. The CT data licence is CC BY-NC-SA 4.0 (non-commercial).
 
@@ -22,9 +23,8 @@
 - MR session 4 part 2: headset test with `docs/mr-headset-test.md`; the fixes come from the user's notes.
 - New CT: L5 right has a narrow window (oblique 32.5 degrees only). Frame rate on the Quest is not known (also with the 1.0 mm X-ray).
 - `new-ct/` and the live version share the saved MR settings (`spine-mr-settings-v1`): a change in one shows in the other.
-- MR has no C-arm to grab (he asked for it): plan in `SPEC.md` section 11, session 5. Waiting for his OK.
 
 ## Next step
 - He tests `new-ct/` on phone and Quest: sharper X-ray and smooth live X-ray, views Ligaments and Foramen, L3-L5 injections.
-- He tests the MR LAYERS page and table. Then the MR C-arm (session 5).
+- He tests MR on `new-ct/`: layers, table, holding the C-arm (does the detector hide the needle?). Then ask if the live version gets it too.
 - Then New CT Step 5: TFESI safety structures.
