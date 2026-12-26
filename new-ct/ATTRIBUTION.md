@@ -9,6 +9,10 @@
   Parts with no clear fat around the nerve are guessed; `roots_source` in `data/ct.json` marks each point "traced" or "guessed".
 - **Modelled, not seen on CT:** lumbar segmental arteries, sacral roots S2-S4 and veins, sacrococcygeal ligament,
   ganglion impar, sympathetic trunks, median sacral vessels.
-- Parts taken later from hakak01/Lumb3r-vr (Z-Anatomy, BodyParts3D) are CC BY-SA 4.0: keep them in their own file with that licence.
+- **Ligamentum flavum, intervertebral veins, ganglion shape** (`data/fine_lumb3r.bin.gz`): from hakak01/Lumb3r-vr, made from
+  Z-Anatomy (https://github.com/Z-Anatomy/The-blend, CC BY-SA 4.0) and BodyParts3D (Database Center for Life Science, CC BY 4.0).
+  Changes: warped onto this CT, cut to fit, moved to the traced nerves. This file is CC BY-SA 4.0. Modelled, not seen on CT.
+- **Facet cartilage, facet capsule, foraminal fat** (`data/fine_ct.bin.gz`): made from this CT and its bone labels. The fat is seen on
+  the CT; the capsule is modelled as a band round the joint.
 
-The files in `new-ct/data/` are shared under CC BY-NC-SA 4.0. Not for clinical use.
+The other files in `new-ct/data/` are shared under CC BY-NC-SA 4.0. Not for clinical use.

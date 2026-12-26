@@ -90,6 +90,20 @@ Step 2b done (26 Dec 2026), he wrote "nerves approved":
 - Add two views in softtissue.js: "Ligaments" and "Foramen". Under 150k extra triangles.
 - Pass: under 2% of points deeper than 1 mm in bone.
 
+Step 3 done (26 Dec 2026), not yet seen by him:
+- `new-ct/tools/fine_parts.py WORKDIR PARTS [OUTDIR]` (under 1 min; PARTS comes from `reference/unpack_lumb3r.mjs`, change its path). It does
+  not read ct.json, so it stays valid after `prepare_new_ct.py`. The app reads `data/fine.json` and works without it.
+- `fine_lumb3r.bin.gz` (CC BY-SA 4.0): flavum, intervertebral veins, ganglion shape. `fine_ct.bin.gz` (CC BY-NC-SA 4.0): cartilage, capsule, fat.
+- Changed from the plan: the copied capsules collapsed or lay inside the facets, so the capsule is a 2.2 mm band round the patient's own joint.
+  The copied fat lay on real fat only 8-26% at L3-4 and L4-5 (about 60% at L5-S1), so the fat is the real fat on the CT (under -20 HU, smoothed).
+- Bone fit 0.4-0.5 mm (95% under 1.1). 0.00% of points and of triangle centres deeper than 1 mm in bone. 108k extra triangles.
+- Joint gap 1.8-2.1 mm, joint surface 188-235 mm2. Flavum: 31-47% of the copied part lay in bone, joint or nerve and was cut off; 480-740 mm3 left.
+- Ganglia: atlas place was 4-8 mm (S1 14-16 mm) off the traced nerve; now on it. Size 6.1 x 10.4 (L3) to 7.2 x 12.2 mm (S1) is modelled: it grows
+  downward as in Hasegawa 1996 and Shen 2006 (doi:10.1097/00007632-199605010-00001, PMC7977207), but their mm values were not available.
+- Veins are bent round the nerves (3-23% of the copied veins ran inside a nerve). They are modelled, not seen on the CT.
+- Only for looking at: the needle, loss of resistance and contrast do not use these parts.
+- Do not push single points out of bone: it squashes thin parts and still gives "0% in bone". Cut the part instead, and look at the CT slices.
+
 ## Step 4. Sharper X-ray
 
 - Add a second volume only for the X-ray: 1.0 mm (about 358 x 301 x 295, estimated 15 MB gz) as `xray_u8.bin.gz` + `xray` in ct.json.

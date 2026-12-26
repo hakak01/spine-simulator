@@ -1,0 +1,320 @@
+{
+"files": [
+{
+"file": "fine_lumb3r.bin.gz",
+"licence": "CC BY-SA 4.0, from hakak01/Lumb3r-vr (Z-Anatomy, BodyParts3D), warped onto this CT",
+"parts": [
+{
+"kind": "ganglion",
+"name": "L3 spinal ganglion (left)",
+"tri": [
+0,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "L4 spinal ganglion (left)",
+"tri": [
+320,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "L5 spinal ganglion (left)",
+"tri": [
+640,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "S1 spinal ganglion (left)",
+"tri": [
+960,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "L3 spinal ganglion (right)",
+"tri": [
+1280,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "L4 spinal ganglion (right)",
+"tri": [
+1600,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "L5 spinal ganglion (right)",
+"tri": [
+1920,
+320
+]
+},
+{
+"kind": "ganglion",
+"name": "S1 spinal ganglion (right)",
+"tri": [
+2240,
+320
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L3-4 (left)",
+"tri": [
+2560,
+688
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L3-4 (left)",
+"tri": [
+3248,
+5000
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L4-5 (left)",
+"tri": [
+8248,
+944
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L4-5 (left)",
+"tri": [
+9192,
+5000
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L5-S1 (left)",
+"tri": [
+14192,
+672
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L5-S1 (left)",
+"tri": [
+14864,
+4998
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L3-4 (right)",
+"tri": [
+19862,
+640
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L3-4 (right)",
+"tri": [
+20502,
+5000
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L4-5 (right)",
+"tri": [
+25502,
+1232
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L4-5 (right)",
+"tri": [
+26734,
+5000
+]
+},
+{
+"kind": "vein",
+"name": "Intervertebral vein L5-S1 (right)",
+"tri": [
+31734,
+656
+]
+},
+{
+"kind": "flavum",
+"name": "Ligamentum flavum L5-S1 (right)",
+"tri": [
+32390,
+5000
+]
+}
+]
+},
+{
+"file": "fine_ct.bin.gz",
+"licence": "CC BY-NC-SA 4.0, made from the CT and bone labels of CTSpinoPelvic1K case 0104",
+"parts": [
+{
+"kind": "fat",
+"name": "Foraminal fat L3-4 (left)",
+"tri": [
+0,
+6000
+]
+},
+{
+"kind": "fat",
+"name": "Foraminal fat L4-5 (left)",
+"tri": [
+6000,
+5998
+]
+},
+{
+"kind": "fat",
+"name": "Foraminal fat L5-S1 (left)",
+"tri": [
+11998,
+6000
+]
+},
+{
+"kind": "fat",
+"name": "Foraminal fat L3-4 (right)",
+"tri": [
+17998,
+5998
+]
+},
+{
+"kind": "fat",
+"name": "Foraminal fat L4-5 (right)",
+"tri": [
+23996,
+6000
+]
+},
+{
+"kind": "fat",
+"name": "Foraminal fat L5-S1 (right)",
+"tri": [
+29996,
+5998
+]
+},
+{
+"kind": "cartilage",
+"name": "L3-4 facet cartilage (left)",
+"tri": [
+35994,
+1800
+]
+},
+{
+"kind": "capsule",
+"name": "L3-4 facet joint capsule (left)",
+"tri": [
+37794,
+4000
+]
+},
+{
+"kind": "cartilage",
+"name": "L4-5 facet cartilage (left)",
+"tri": [
+41794,
+1800
+]
+},
+{
+"kind": "capsule",
+"name": "L4-5 facet joint capsule (left)",
+"tri": [
+43594,
+3998
+]
+},
+{
+"kind": "cartilage",
+"name": "L5-S1 facet cartilage (left)",
+"tri": [
+47592,
+1798
+]
+},
+{
+"kind": "capsule",
+"name": "L5-S1 facet joint capsule (left)",
+"tri": [
+49390,
+4000
+]
+},
+{
+"kind": "cartilage",
+"name": "L3-4 facet cartilage (right)",
+"tri": [
+53390,
+1800
+]
+},
+{
+"kind": "capsule",
+"name": "L3-4 facet joint capsule (right)",
+"tri": [
+55190,
+3998
+]
+},
+{
+"kind": "cartilage",
+"name": "L4-5 facet cartilage (right)",
+"tri": [
+59188,
+1798
+]
+},
+{
+"kind": "capsule",
+"name": "L4-5 facet joint capsule (right)",
+"tri": [
+60986,
+4000
+]
+},
+{
+"kind": "cartilage",
+"name": "L5-S1 facet cartilage (right)",
+"tri": [
+64986,
+1798
+]
+},
+{
+"kind": "capsule",
+"name": "L5-S1 facet joint capsule (right)",
+"tri": [
+66784,
+3998
+]
+}
+]
+}
+]
+}

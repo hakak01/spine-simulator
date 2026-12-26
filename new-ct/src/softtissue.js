@@ -1,14 +1,16 @@
 // Soft tissues for the see-through views: dural sac, nerve roots, arteries, veins,
 // discs, muscles and the thoracolumbar fascia. Meshes come from this patient's CT
 // (tools/soft_tissue.py); nerve roots L3-S1 are traced on the CT (roots_source in ct.json: traced
-// or guessed); roots S2-S4 and lumbar segmental arteries are modelled.
+// or guessed); fine parts at L3-S1 come from tools/fine_parts.py (data/fine.json); roots S2-S4 and lumbar segmental arteries are modelled.
 import * as THREE from 'three';
 
 export const VIEWS = [
   { name: 'Skin', skin: 1, show: [] },
-  { name: 'Fascia', skin: 0.1, show: ['fascia', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
-  { name: 'Muscles', skin: 0.1, show: ['erector', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
-  { name: 'Nerves + vessels', skin: 0.1, show: ['sac', 'ligament', 'roots', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Fascia', skin: 0.1, show: ['fascia', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Muscles', skin: 0.1, show: ['erector', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Nerves + vessels', skin: 0.1, show: ['sac', 'ligament', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Ligaments', skin: 0.1, bone: 0.35, show: ['flavum', 'capsule', 'cartilage', 'ligament', 'sac', 'roots', 'ganglia', 'discs', 'bone'] },
+  { name: 'Foramen', skin: 0.1, bone: 0.35, show: ['fat', 'veinF', 'cartilage', 'flavum', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'bone'] },
   { name: 'Bones', skin: 0.22, show: ['bone'] },
 ];
 
@@ -23,6 +25,13 @@ const MATS = {
   gluteal: { color: 0x8f3630, roughness: 0.8 },
   fascia: { color: 0xe8e3d6, roughness: 0.35, metalness: 0.05 },
   ligament: { color: 0xf4f1e6, roughness: 0.4 },
+  // fine parts, L3-4 to L5-S1 (data/fine.json, made by tools/fine_parts.py)
+  flavum: { color: 0xe6c34a, roughness: 0.5 },
+  capsule: { color: 0xd8e4ea, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false },
+  cartilage: { color: 0x7fc6e8, roughness: 0.25 },
+  fat: { color: 0xf3d98b, roughness: 0.6, transparent: true, opacity: 0.4, depthWrite: false },
+  veinF: { color: 0x3558b8, roughness: 0.45 },
+  ganglia: { color: 0xf0a52e, roughness: 0.45 },
   rectum: { color: 0xb86b5e, roughness: 0.6, transparent: true, opacity: 0.55, depthWrite: false },
 };
 
@@ -48,14 +57,14 @@ export class SoftTissue {
       try { add(name, meshGeometry(await fetchBin(`data/${file}`))); } catch (e) { console.warn('soft tissue', name, e.message); }
     }));
     // nerve roots: a tube along each root, thicker at the dorsal root ganglion
-    const roots = new THREE.Group();
+    const roots = new THREE.Group(), ganglia = new THREE.Group();
     const rootMat = new THREE.MeshStandardMaterial(MATS.roots);
     const ganglion = (P, g) => {
       const drg = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), rootMat);
       drg.position.copy(P[g]);
       drg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P[g + 1].clone().sub(P[g - 1]).normalize());
       drg.scale.set(1, 1.7, 1);
-      roots.add(drg);
+      ganglia.add(drg);
     };
     for (const [lv, sides] of Object.entries(meta.anatomy.roots)) {
       for (const [s, pts] of Object.entries(sides)) {
@@ -94,7 +103,8 @@ export class SoftTissue {
       roots.add(gang);
     }
     this.parts.roots = roots;
-    this.patient.add(roots);
+    this.parts.ganglia = ganglia;      // simple ovals; loadFine() puts the real shape in their place
+    this.patient.add(roots, ganglia);
     // sacral epidural veins (modelled), joined to the real veins
     if (S && this.parts.veins) {
       const g = new THREE.Group();
@@ -133,6 +143,36 @@ export class SoftTissue {
       }
     }
     this.apply();
+    await this.loadFine(fetchBin, meshGeometry);
+  }
+
+  // fine parts, L3-4 to L5-S1: flavum, capsule, cartilage, foraminal fat, intervertebral veins, ganglia
+  async loadFine(fetchBin, meshGeometry) {
+    try {
+      const { files } = JSON.parse(new TextDecoder().decode(await fetchBin('data/fine.json')));
+      for (const f of files) {
+        const g = meshGeometry(await fetchBin(`data/${f.file}`)), groups = {};
+        for (const { kind, tri } of f.parts) {        // tri = [first triangle, count]; parts of one kind follow each other or not
+          const name = { vein: 'veinF', ganglion: 'ganglia' }[kind] || kind;
+          (groups[name] ||= []).push(tri);
+        }
+        for (const [name, tris] of Object.entries(groups)) {      // one mesh per kind
+          const geom = new THREE.BufferGeometry(), all = g.index.array;
+          geom.setAttribute('position', g.attributes.position);
+          geom.setAttribute('normal', g.attributes.normal);
+          const idx = new Uint32Array(tris.reduce((n, t) => n + t[1] * 3, 0));
+          let k = 0;
+          for (const [a, n] of tris) { idx.set(all.subarray(a * 3, (a + n) * 3), k); k += n * 3; }
+          geom.setIndex(new THREE.BufferAttribute(idx, 1));
+          const m = new THREE.Mesh(geom, new THREE.MeshStandardMaterial(MATS[name]));
+          if (MATS[name].transparent) m.renderOrder = 2;
+          if (this.parts[name]) this.patient.remove(this.parts[name]);
+          this.parts[name] = m;
+          this.patient.add(m);
+        }
+      }
+    } catch (e) { console.warn('fine parts', e.message); }
+    this.apply();
   }
 
   setView(i) {
@@ -150,6 +190,11 @@ export class SoftTissue {
     for (const [name, obj] of Object.entries(this.parts)) {
       obj.visible = v.skin >= 1 ? name === 'bone' : v.show.includes(name);
     }
+    const b = this.parts.bone;         // see-through bone, drawn after the parts inside it
+    b.material.transparent = !!v.bone;
+    b.material.opacity = v.bone || 1;
+    b.material.needsUpdate = true;
+    b.renderOrder = v.bone ? 3 : 0;
     if (this.after) this.after(v);   // MR patient view (src/mr/mr.js) adjusts on top of the anatomy view
   }
 }
