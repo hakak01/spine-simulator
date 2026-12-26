@@ -1,22 +1,23 @@
 // The rod drives the needle (SPEC.md feature 4), MR only. Used by src/mr/mr.js every frame.
 // The real rod on the needle controller IS the needle: no tray, no stick advance.
-// The tip sticks where it touches the skin. Trigger held: in and back along its track. Grip held: back, over the skin, off it.
+// The tip sticks where it touches the skin. Trigger held: it goes in by itself, the hand need not move. Grip held: back with the hand,
+// over the skin, off it. Both work wherever the rod is, so the needle can never be out of reach.
 // No button: only the angle follows the rod (also while the headset does not see the controller: the angle is still known).
 //  - tip = the calibrated rod tip, direction = the calibrated axis, both from the One Euro smoothed grip pose
 //    (calibration and touches use the raw pose, never this one);
 //  - the needle enters when the real tip is 1 mm inside the virtual skin (entry point = where the rod crosses it),
 //    only through the skin: after a needle is removed (patient moved, REMOVE NEEDLE, ...) the tip must first come out;
 //  - needle.aim() gets the rod's direction (under 15 mm the rod re-aims the needle, deeper the needle rules of
-//    docs/needle-rules.md hold the shaft: lean limit, bend, bevel drift) and needle.advance() follows the hand (handDepthMM);
-//  - bone stops the virtual needle (one buzz + tick); pushing the real rod on is "Pushing through bone - pull back";
-//  - rod tip more than 8 cm from the needle tip: the needle is let go and stays as it is, until the rod comes back;
+//    docs/needle-rules.md hold the shaft: lean limit, bend, bevel drift) and needle.advance() the buttons (drive);
+//  - bone stops the virtual needle (one buzz + tick, again at every new press);
+//  - rod tip more than 8 cm from the needle (tip to hub): its angle is let go, until the rod comes back or grip fetches the needle;
 //  - out of the skin, near the patient, the needle is on the X-ray too, as in a real picture (needle.held).
 // The decisions are plain numbers in blockmath.js (entryPoint, entryGate, handDepthMM, rodStep, restOnFoam), tested in Node.
 import * as THREE from 'three';
 import * as C from './config.js';
 import { settings } from './settings.js';
 import { PoseFilter } from './oneeuro.js';
-import { entryPoint, entryGate, handDepthMM, rodStep, restOnFoam } from './blockmath.js';
+import { entryPoint, entryGate, handDepthMM, pushSpeed, rodStep, restOnFoam } from './blockmath.js';
 import { rodPastFrontMM } from './rodmath.js';
 
 const UPPER = (h) => h.toUpperCase();
@@ -32,7 +33,8 @@ export class RodNeedle {
     this.E = new THREE.Vector3(); this.hub = new THREE.Vector3();
     this.lastAim = new THREE.Vector3(); this.skinDir = new THREE.Vector3();
     this.gripAt = new THREE.Vector3(); this.lastTip = new THREE.Vector3();   // last seen controller place (room), rod tip of the last frame (sim)
-    this.btn = {};                    // { push, grip }: buttons of the needle controller this frame (from mr.input)
+    this.line = new THREE.Line3();
+    this.btn = {};                    // { push, grip, value (trigger 0..1) }: buttons of the needle controller this frame (from mr.input)
     this.xTip = new THREE.Vector3(); this.xDir = new THREE.Vector3();   // the needle out of the skin on the last live picture
     this.reset();
   }
@@ -44,14 +46,14 @@ export class RodNeedle {
     this.tracked = true; this.lostFor = 0; this.lostMsgAt = -1e9;
     this.why = '';                    // why the rod is not driving the needle now ('' = it is)
     this.lastAim.set(0, 0, 0);
-    this.lastBuzz = -1e9; this.warned = false; this.fullShown = false;
+    this.fullShown = false;
     this.rest = { on: false, hMM: 0 };
     this.info = { realMM: 0, needleMM: 0, overshootMM: 0, restMM: null };
     this.placeKey = ''; this.sig = '';
     this.armed = false;               // the rod tip was seen outside the virtual skin since the last removal: it may enter
     this.waitOut = false;             // no needle, and the tip is still inside the skin: "pull the rod back out"
     this.near = false;                // the rod is at the needle: it may turn and move it
-    this.mode = ''; this.start = 0; this.travel = 0;   // 'in' (trigger) | 'back' (grip) | '': see handDepthMM
+    this.mode = ''; this.start = 0; this.travel = 0; this.pushFor = 0;   // 'in' (trigger) | 'back' (grip) | '': see handDepthMM
     this.pricked = false;             // the needle at this place has gone through the skin (one puncture)
     this.onRod = false;               // the rod's pose is known: out of the skin the virtual needle is drawn on the rod
   }
@@ -74,7 +76,7 @@ export class RodNeedle {
   removeNeedle() {
     const n = this.mr.needle;
     if (n.state !== 'none') n.remove();
-    this.lastAim.set(0, 0, 0); this.warned = false; this.fullShown = false;
+    this.lastAim.set(0, 0, 0); this.fullShown = false;
     this.armed = false;               // a new needle enters only through the skin: the rod tip must come out first
   }
 
@@ -97,7 +99,7 @@ export class RodNeedle {
     if (!mr.on || !mr.renderer.xr.isPresenting) return;
     const hand = settings.needleHand, rod = settings.rods[hand], btn = this.btn;
     this.btn = {};
-    this.moving = needle.state !== 'skin' || btn.push || btn.grip;   // the tip goes with the hand, not only the angle
+    this.moving = needle.state !== 'skin' || btn.grip;   // the tip goes with the hand, not only the angle
     if (hand !== this.hand) { this.removeNeedle(); this.reset(); }
     // the rod can drive the needle only with a calibrated tip + direction, a placed block, and no calibration running
     const wasOnRod = this.onRod;
@@ -128,8 +130,9 @@ export class RodNeedle {
       this.onRod = wasOnRod && this.lostFor < C.TRACK_LOST_S;   // a moment without a pose: no flicker
       const inSkin = needle.state === 'skin', q = inSkin ? mr.rawGrip(hand, true) : null;
       if (q) { q.position.copy(this.gripAt); this.pose(q, rod, dt); this.aim(dt); }   // the tip stays, the angle is still measured
+      if (inSkin && btn.push) this.drive(dt, btn);          // the trigger needs no hand movement: eyes on the X-ray, hands out of sight
       // the needle stays where it is; say so only when its tip has to follow the hand now
-      this.tracked = this.lostFor < C.TRACK_LOST_S || (inSkin && !(this.near && this.moving));
+      this.tracked = this.lostFor < C.TRACK_LOST_S || (inSkin && (btn.push || !btn.grip));
       if (!this.tracked && nowMs - this.lostMsgAt > C.TRACK_MSG_S * 1000) { this.lostMsgAt = nowMs; this.say(C.MSG_LOST, C.TRACK_MSG_S + 0.5, 'red'); }
       this.finish();
       return;
@@ -153,42 +156,15 @@ export class RodNeedle {
       const gate = entryGate({ armed: this.armed, tipIn, insideMM: hit ? hit.insideMM : null });
       this.armed = gate.armed; this.waitOut = gate.waitOut;
       if (gate.enter) {
-        this.stick(hit.point); this.warned = false; this.fullShown = false;
+        this.stick(hit.point); this.fullShown = false;
         this.mode = btn.push ? 'in' : ''; this.start = hit.insideMM; this.travel = 0; this.lastTip.copy(this.tipSim);   // trigger already held: straight in
       }
     }
 
     if (needle.state === 'skin') {
       this.aim(dt);
-      const mode = !this.near ? '' : btn.push ? 'in' : btn.grip ? 'back' : '';
-      if (mode !== this.mode) { this.mode = mode; this.start = needle.depth; this.travel = 0; }
-      else this.travel += this.hub.copy(this.tipSim).sub(this.lastTip).dot(needle.inDir) * 1000;
-      this.lastTip.copy(this.tipSim);
-      if (mode === 'back' && needle.depth < 0.01) this.slide(inBody, D, dt);
-    }
-
-    if (needle.state === 'skin') {
-      // ----- depth: the needle follows the hand along the track while a button is held; bone stops it -----
-      const real = handDepthMM(this.mode, needle.depth, this.start, this.travel);
-      const st = rodStep({ realMM: real, needleMM: needle.depth, lengthMM: needle.length, boneContact: needle.boneContact });
-      if (st.action === 'move') {
-        needle.advance(st.moveMM);       // a push into bone stops there: needle.onBone = one buzz + tick
-        if (!this.pricked && needle.depth > 0) { this.pricked = true; needle.punctures++; }
-      }
-      if (needle.state === 'skin') {
-        const over = real - needle.depth;
-        this.info.realMM = real; this.info.needleMM = needle.depth; this.info.overshootMM = over;
-        if (needle.boneContact && over > C.OVERSHOOT_WARN_MM) {
-          if (nowMs - this.lastBuzz > C.OVERSHOOT_BUZZ_S * 1000) {
-            this.lastBuzz = nowMs;
-            mr.pulse(hand, 0.8, 80);
-            this.say(C.MSG_BONE_RED, 1.5, 'red');
-          }
-          this.warned = true;
-        } else this.warned = false;
-        if (st.full && !this.fullShown) { this.fullShown = true; this.say('Needle fully in', C.FULLY_IN_MSG_S); }
-        else if (real < needle.length - 3) this.fullShown = false;
-      }
+      this.drive(dt, btn);
+      if (this.mode === 'back' && needle.depth < 0.01) this.slide(inBody, D, dt);
     }
 
     // ----- out of the skin: does the rod tip rest on the foam? -----
@@ -197,6 +173,29 @@ export class RodNeedle {
       this.info.restMM = this.rest.hMM;
     } else { this.rest = { on: false, hMM: 0 }; this.info.restMM = null; }
     this.finish();
+  }
+
+  /** Depth. Trigger: the needle goes in by itself. Grip: it comes out with the hand. Bone stops it; a new press tries again. */
+  drive(dt, btn) {
+    const n = this.mr.needle, mode = btn.push ? 'in' : btn.grip ? 'back' : '';
+    if (mode !== this.mode) {
+      this.mode = mode; this.start = n.depth; this.travel = 0; this.pushFor = 0;
+      if (mode === 'in') n.boneContact = false;          // the needle may point past the bone now
+    } else if (mode === 'in') {
+      this.pushFor += dt;
+      if (n.boneContact) { this.start = n.depth; this.travel = 0; }
+      else if (this.near || this.pushFor > C.PUSH_AWAY_WAIT_S) this.travel += pushSpeed(btn.value) * dt;
+    } else this.travel += this.hub.copy(this.tipSim).sub(this.lastTip).dot(n.inDir) * 1000;
+    this.lastTip.copy(this.tipSim);
+    const real = handDepthMM(mode, n.depth, this.start, this.travel);
+    const st = rodStep({ realMM: real, needleMM: n.depth, lengthMM: n.length, boneContact: n.boneContact });
+    if (st.action === 'move') {
+      n.advance(st.moveMM);              // a push into bone stops there: needle.onBone = one buzz + tick
+      if (!this.pricked && n.depth > 0) { this.pricked = true; n.punctures++; }
+    }
+    this.info.realMM = real; this.info.needleMM = n.depth; this.info.overshootMM = real - n.depth;
+    if (st.full && !this.fullShown) { this.fullShown = true; this.say('Needle fully in', C.FULLY_IN_MSG_S); }
+    else if (real < n.length - 3) this.fullShown = false;
   }
 
   /** The needle tip on the skin at p. A touch is no puncture yet. */
@@ -210,7 +209,8 @@ export class RodNeedle {
   /** The tip stays, the direction follows the rod while the rod is at the needle. Let go: a bent shaft springs back. */
   aim(dt) {
     const n = this.mr.needle;
-    this.near = this.tipSim.distanceTo(n.tip(this.hub)) < C.ROD_NEAR_M;
+    this.line.start.copy(n.tip(this.hub)); this.line.end.copy(n.hub(this.hub));   // the whole needle: deep in, the rod is still at its hub
+    this.near = this.line.closestPointToPoint(this.tipSim, true, this.hub).distanceTo(this.tipSim) < C.ROD_NEAR_M;
     if (!this.near) { this.lastAim.set(0, 0, 0); n.relax(dt); return; }
     if (this.dirSim.y > C.AIM_MAX_UP) return;
     if (this.lastAim.lengthSq() > 0.5 && this.dirSim.angleTo(this.lastAim) <= C.ROD_AIM_MIN_DEG * DEG) return;
@@ -271,8 +271,7 @@ export class RodNeedle {
       out.push({ ok: null, text: n.isDeep()
         ? `Deeper than 15 mm: hub lean ${n.lean().toFixed(0)}° of max ${n.maxLean().toFixed(0)}°. Withdraw to under 15 mm to redirect.`
         : 'Under 15 mm: the rod re-aims the whole needle.' });
-      out.push({ ok: null, text: 'Hold TRIGGER: push in. Hold GRIP: slide, pull back, lift off. No button: the tip stays.' });
-      if (this.warned) out.push({ ok: false, text: `${C.MSG_BONE_RED}: the virtual needle is stopped by bone ${this.info.overshootMM.toFixed(1)} mm before your rod.` });
+      out.push({ ok: null, text: 'Hold TRIGGER: it goes in by itself. Hold GRIP: slide, pull back, lift off. No button: the tip stays.' });
     } else if (!this.why && this.waitOut) {
       out.push({ ok: false, text: 'No needle: the rod tip is inside the virtual skin. Pull the rod back out, then touch the skin again.' });
     } else if (!this.why) {

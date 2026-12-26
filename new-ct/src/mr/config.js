@@ -98,7 +98,6 @@ export const ENTRY_SCAN_MAX_MM = 150;                    // search back along th
 export const ROD_DEPTH_DEADBAND_MM = 0.5;                // the needle follows the real depth only when it differs by more than this
 export const ROD_AIM_MIN_DEG = 0.05;                     // re-aim the needle only when the rod direction changed this much
 export const OVERSHOOT_WARN_MM = 3;                      // pushed this far past the bone stop: red message
-export const OVERSHOOT_BUZZ_S = 0.5;                     // ... with a buzz at most this often
 export const LEAVE_SKIN_MM = 5;                          // the needle leaves the skin when the real tip is this far back out of it
 export const XRAY_NEAR_M = 0.3;                          // out of the skin the needle is on the X-ray when its tip is this near the target
 export const XRAY_MOVE_MM = 1, XRAY_MOVE_DEG = 0.5;      // ... and the live picture is made again when the needle moved this much
@@ -110,9 +109,10 @@ export const FULLY_IN_MSG_S = 2;
 // the tip sticks to the skin (new-ct/): trigger = push in, grip = slide, pull back, lift off; else only the angle follows the rod
 export const STEADY = { minCutoffHz: 0.5, beta: 4 };     // One Euro against hand tremor, tip stuck, only the angle follows: about a tenth of the shake is left
 export const MOVING = { minCutoffHz: 1, beta: 10 };      // ... trigger or grip held, or in the air: less smoothing, less lag
-export const ROD_NEAR_M = 0.08;                          // rod tip further than this from the needle tip: the needle is let go, it stays as it is
+export const PUSH_MM_PER_S = [3, 15];                    // trigger: the needle goes in by itself, light press .. full press
+export const PUSH_AWAY_WAIT_S = 0.3;                     // ... rod away from the needle: only after this long (a click that missed a button pushes nothing)
+export const ROD_NEAR_M = 0.08;                          // rod tip further than this from the needle (tip to hub): its angle is let go, it stays as it is
 export const AIM_MAX_UP = 0.1;                           // the needle never points up out of the patient (y of its direction)
 export const LIFT_OFF_MM = 2;                            // grip: the tip leaves the skin when the rod tip is this far above it
 export const GLIDE_S = 0.1;                              // grip: the needle tip glides to the rod tip in about this time
-export const MSG_BONE_RED = 'Pushing through bone - pull back';
 export const MSG_LOST = 'Controller not seen - look at your hands';

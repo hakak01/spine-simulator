@@ -349,13 +349,16 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
    This replaces the pen's metal tip as skin marker in `new-ct/`. Checks: "laid flat on the skin" part of `mrsession.cjs`.
 9. Sticky needle tip, his notes (done in `new-ct/` only, 26 Dec 2026). Replaces the rod = depth rule of section 8 and `rodOffMM` of item 8 there.
    a. Touch the skin: the tip sticks (`stick`, depth 0, no puncture counted). No button: only the angle follows the rod (`aim`: the rod's direction).
-      Trigger = in and back along the track, never out of the skin. Grip = only back; on the skin it slides with the rod (`slide`), off it 2 mm above.
+      Trigger = in by itself, the hand need not move (`drive`, `pushSpeed`: `PUSH_MM_PER_S` 3 mm/s light .. 15 mm/s full), never back; at bone it stops,
+      a new press tries again. Grip = only back, with the hand; on the skin it slides with the rod (`slide`), off it 2 mm above.
       Relative to the hand at the press (`handDepthMM` in `blockmath.js`). Trigger already held at the touch: straight in. Contrast = A / X.
-   b. Rod tip over 8 cm from the needle tip = let go: needle stays, buttons do nothing. Nearer: that hand's laser presses no button (`needleBusy`).
+   b. Rod tip over 8 cm from the needle (tip to hub) = let go: the angle stays, a green dot shows the rod tip (also through the skin). Trigger (held 0.3 s)
+      and grip still work from there; grip with the needle on the skin brings it back to the rod. Laser on the panel = its button, on the screen + grip = the
+      screen. Nearer than 8 cm: that hand's laser presses no button (`needleBusy`).
    c. Tremor: One Euro `STEADY` (0.5 Hz, beta 4) with the tip stuck, `MOVING` (1 Hz, beta 10) else; the saved `settings.filter` numbers are not
       used here (only SMOOTHING on / off). Emulator: 1 mm + 0.5 degrees at 8 Hz gives 0 mm and 0.07 degrees.
-   d. Controller not seen (`emulatedPosition`): the angle goes on from the guessed pose, message only after 1 s and only if the tip must move.
-   e. No C-arm model while the needle is at the patient, and 1 s after (`CarmGrab.show`); seen while he holds it. Test: `node tests/browser/mrstick.cjs`.
+   d. Controller not seen (`emulatedPosition`): the angle goes on from the guessed pose, the trigger still pushes; message only after 1 s and only with grip.
+   e. No C-arm model while the needle is at the patient, and 1 s after (`CarmGrab.show`); seen while he holds it. Test: `node tests/browser/mrstick.cjs` (`PART=a`, `b`, `c` side by side).
    `mrsession.cjs` can run in parts side by side: `PART=a`, `b`, `c` (needle), `none` (the rest).
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on

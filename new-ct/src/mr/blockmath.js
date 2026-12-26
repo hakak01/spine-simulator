@@ -205,13 +205,19 @@ export function entryGate(s) {
 export const realDepthMM = (E, dir, tip) => dot(sub(tip, E), dir) * 1000;
 
 /**
- * Tip stuck to the skin (new-ct/): the depth the hand asks for (mm). mode 'in' (trigger): the needle follows the hand along its track,
- * never out of the skin. 'back' (grip): only outward. '' (no button): it stays. startMM = depth when the button went down,
- * travelMM = hand movement along the track since then.
+ * Tip stuck to the skin (new-ct/): the depth asked for (mm). mode 'in' (trigger): in by itself, never back. 'back' (grip): out with the
+ * hand, never deeper. '' (no button): it stays. startMM = depth when the button went down, travelMM = since then: the way the
+ * trigger has pushed ('in', see pushSpeed), or the hand movement along the track ('back').
  */
 export function handDepthMM(mode, depthMM, startMM, travelMM) {
   const want = Math.max(0, startMM + travelMM);
-  return mode === 'in' ? want : mode === 'back' ? Math.min(depthMM, want) : depthMM;
+  return mode === 'in' ? Math.max(depthMM, want) : mode === 'back' ? Math.min(depthMM, want) : depthMM;
+}
+
+/** Trigger value 0..1 -> how fast the needle goes in (mm/s): fine control with a light press. */
+export function pushSpeed(value) {
+  const [lo, hi] = C.PUSH_MM_PER_S, v = Math.max(0, Math.min(1, value));
+  return lo + (hi - lo) * v * v;
 }
 
 /**

@@ -187,8 +187,9 @@ const step = (real, need, bone = false, L = 89) => M.rodStep({ realMM: real, nee
 if (M.handDepthMM) {
   const h = M.handDepthMM;
   ok(h('', 12, 0, 30) === 12, 'no button: the depth stays, whatever the hand does');
-  ok(h('in', 12, 10, 7) === 17 && h('in', 12, 10, -4) === 6, 'trigger: in and back with the hand, from the depth at the press');
-  ok(h('in', 2, 2, -9) === 0, 'trigger: never out of the skin');
+  ok(h('in', 12, 10, 7) === 17 && h('in', 12, 10, -4) === 12, 'trigger: in from the depth at the press, never back');
+  const v = M.pushSpeed, [lo, hi] = [v(0), v(1)];
+  ok(lo > 0 && hi > lo && v(0.5) > lo && v(0.5) < (lo + hi) / 2 && v(2) === hi, `trigger: ${lo} mm/s light, ${hi} mm/s full, fine control with a light press`);
   ok(h('back', 12, 12, 8) === 12 && h('back', 12, 12, -5) === 7 && h('back', 7, 12, -2) === 7, 'grip: only outward');
 }
 

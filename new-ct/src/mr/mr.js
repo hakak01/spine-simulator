@@ -101,7 +101,8 @@ class MRMode {
     } else {
       if (ax) this.needle.spin(ax * C.HUB_TURN_RAD_PER_S * dt);   // turn the hub (also before the needle enters: the notch is kept)
       if (!pressed[C.BTN.trigger]) this.push = false; else if (edge(C.BTN.trigger)) this.push = true;   // not a trigger that pressed a panel button
-      this.rodNeedle.btn = { push: this.push, grip: pressed[C.BTN.grip] };
+      if (!pressed[C.BTN.grip]) this.pull = false;                // set in grabCarm: not a grip that moves the screen
+      this.rodNeedle.btn = { push: this.push, grip: this.pull, value: src.gamepad.buttons[C.BTN.trigger].value };
       if (edge(C.BTN.a)) ctx.injectContrast();
       if (edge(C.BTN.stick)) ctx.toggleHideContrast();
       // stick up/down: nothing in MR (the rod advances the needle)
@@ -109,7 +110,7 @@ class MRMode {
   }
   /** Grip pressed: does this controller point at the C-arm (nearer than the screen)? Then it holds it. The needle's grip moves the needle. */
   grabCarm(src, c, screenDist) {
-    if (this.role(src) === 'needle') return this.needleBusy(src);
+    if (this.role(src) === 'needle') return (this.pull = this.needleBusy(src) || screenDist === Infinity);
     if (!this.carmGrab.start(c, screenDist)) return false;
     this.pulse(src.handedness, ...C.BUZZ_CLICK);
     return true;
@@ -350,9 +351,10 @@ class MRMode {
     this.markers = {};
     for (const h of HANDS) {
       const g = new THREE.Group();
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(C.ROD_MARKER_RADIUS_M, 16, 12), new THREE.MeshBasicMaterial({ color: 0x3fe07a }));
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(C.ROD_MARKER_RADIUS_M, 16, 12), new THREE.MeshBasicMaterial({ color: 0x3fe07a, depthTest: false }));   // seen through the solid patient
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]),
-        new THREE.LineBasicMaterial({ color: 0x3fe07a, transparent: true, opacity: 0.6 }));
+        new THREE.LineBasicMaterial({ color: 0x3fe07a, transparent: true, opacity: 0.6, depthTest: false }));
+      ball.renderOrder = line.renderOrder = 20;
       g.add(ball, line);
       g.visible = false;
       this.scene.add(g);
@@ -363,7 +365,8 @@ class MRMode {
   updateMarkers() {
     for (const h of HANDS) {
       const m = this.markers[h], rod = this.rodOf(h);
-      const covered = this.needle.model.visible && !this.cal && this.page !== 'rod';   // the virtual needle lies there instead
+      const away = this.needle.state === 'skin' && !this.rodNeedle.near;   // the needle was let go: show where the rod is
+      const covered = this.needle.model.visible && !away && !this.cal && this.page !== 'rod';   // the virtual needle lies there instead
       const show = (h === settings.needleHand || (this.cal && this.cal.hand === h)) && rod.hasTip && !covered;
       const g = show ? this.rawGrip(h) : null;
       m.g.visible = !!g;
@@ -586,7 +589,8 @@ class MRMode {
     else if (!R.tracked) out.push({ ok: false, text: `${C.MSG_LOST}.` });
     else if (n.state === 'skin') {
       out.push({ ok: !n.boneContact, text: `${n.depth ? `Needle ${n.depth.toFixed(0)} mm deep` : 'Needle on the skin'}${n.boneContact ? ': BONE' : ''} · notch ${n.notchClock()} o'clock` });
-      out.push({ ok: null, text: R.near ? 'Hold TRIGGER: push in. Hold GRIP: slide, pull back, lift off.' : 'Bring the rod back to the needle to move it.' });
+      out.push({ ok: null, text: 'Hold TRIGGER: it goes in by itself (press harder = faster).' });
+      out.push({ ok: null, text: R.near ? 'Hold GRIP: slide, pull back, lift off.' : n.depth ? 'Hold GRIP and lift your hand: it comes out.' : 'Hold GRIP: the needle comes back to your rod.' });
     }
     else if (R.waitOut) out.push({ ok: false, text: 'Pull the rod out of the foam, then push it in again.' });
     else out.push({ ok: null, text: 'Needle out of the skin: touch the skin, the tip sticks there.' });
@@ -598,7 +602,7 @@ class MRMode {
 
   helpLines() {
     const n = settings.needleHand, c = other(n), T = (text) => ({ ok: null, text });
-    return [T(`${UPPER(n)} controller = needle. Touch the skin: the tip sticks. Hold TRIGGER: push in. Hold GRIP: slide, pull back, lift off.`),
+    return [T(`${UPPER(n)} controller = needle. Touch the skin: the tip sticks. Hold TRIGGER: goes in by itself. Hold GRIP: slide, pull back, lift off.`),
       T(`${UPPER(n)}: ${aName(n)} = inject contrast. Stick left / right: turn the hub. Stick click: hide contrast.`),
       T(`${UPPER(c)} controller = C-arm. Stick: rotate and tilt. Trigger + stick: slide.`),
       T(`${UPPER(c)}: ${aName(c)} = shot, ${bName(c)} = AP / lateral, stick click = live, grip = next layer.`),

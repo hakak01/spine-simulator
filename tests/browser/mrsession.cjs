@@ -74,9 +74,15 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   ok(ONE || r.wristOn === 'left', ONE ? 'one panel: no wrist buttons, no set-up panel, no help card' : 'wrist buttons on the C-arm controller (left)');
 
   // C-arm controller (left): X shot, Y AP/LAT, stick click live, grip view. Needle controller (right): trigger inject
-  // new-ct/: the needle tip sticks to the skin, the trigger pushes it in, grip slides it and takes it out, A = contrast (more: mrstick.cjs)
+  // new-ct/: the needle tip sticks to the skin, the trigger drives it in, grip slides it and takes it out, A = contrast (more: mrstick.cjs)
   const STICK = await page.evaluate(() => !!window.sim.mr.rodNeedle.btn), INJ = STICK ? 'a-button' : 'trigger';
-  const hold = (id) => STICK && page.evaluate((h) => { for (const b of ['trigger', 'squeeze']) window.__xrd.controllers.right.updateButtonValue(b, b === h ? 1 : 0); }, id);
+  // hold('trigger'): a test hand on the trigger, it presses until the needle is as deep as the rod tip (window.__need = mm still to go)
+  const hold = (id) => STICK && page.evaluate((h) => { const c = window.__xrd.controllers.right; window.__servo = h === 'trigger';
+    c.updateButtonValue('trigger', 0); c.updateButtonValue('squeeze', h === 'squeeze' ? 1 : 0);
+    if (window.__need === undefined) { window.__need = 0; const f = () => { const n = window.sim.needle, R = window.sim.mr.rodNeedle;
+      window.__need = window.__servo && n.state === 'skin' && !n.boneContact && n.depth < n.length - 0.01 ? R.tipSim.clone().sub(n.E).dot(n.inDir) * 1000 - n.depth : 0;
+      if (window.__servo) c.updateButtonValue('trigger', n.boneContact || (n.state === 'skin' && n.depth > n.length - 0.01) ? 1 : window.__need > 0.3 ? Math.min(1, 0.05 + window.__need / 8) : 0);
+      requestAnimationFrame(f); }; f(); } }, id);
   const shots0 = await page.evaluate(() => window.sim.state.shots);
   await page.evaluate(() => tap('left', 'x-button')); await page.waitForTimeout(500);
   await page.evaluate(() => tap('left', 'y-button')); await page.waitForTimeout(500);
@@ -352,6 +358,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     const move = async (from, to, secs, q, c) => { await page.evaluate((a) => window.N.go(a), { from, to, secs, q, c }); await page.waitForTimeout(secs * 1000 + 300);
       // then until the smoothed rod tip has come to the rod tip (a slow computer: few frames)
       if (!(await page.evaluate(() => window.__emu))) await page.waitForFunction((to) => { const N = window.N, R = window.sim.mr.rodNeedle; return N.dist(N.tip(), to) < 0.0002 && R.tipSim.distanceTo(N.sim(to)) < 0.0002; }, to, { timeout: 15000 }).catch(() => console.log('not settled'));
+      if (STICK) await page.waitForFunction(() => window.__need <= 0.3, null, { timeout: 15000 }).catch(() => console.log('  (the needle did not come to the rod depth)'));
       await page.waitForTimeout(250); };
     await page.evaluate(() => { window.sim.mr.page = 'needle'; });
 
@@ -394,6 +401,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     const inDir0 = n.inDir, depth0 = n.depth;
     const q25 = await page.evaluate(({ base }) => Q.mul(Q.aa([0, 0, 1], 25 * Math.PI / 180), base), { base });
     const c25 = await cFor(q25);
+    await hold('');
     await move(line(30), line(30), 0.4, q25, c25);
     n = await ns();
     const turned = await page.evaluate(({ a, b }) => window.N.ang(new (window.sim.simRoot.position.constructor)(...a), new (window.sim.simRoot.position.constructor)(...b)), { a: n.inDir, b: inDir0 });
@@ -405,20 +413,26 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
 
     // bone: push on past the bone
     const toBone = geo.bone.depthToBone;
+    await hold('trigger');
     await move(line(30), line(toBone + 8), 3, base, c0);
     n = await ns();
     ok(n.bone && Math.abs(n.depth - toBone) <= 6, `bone stops the virtual needle at ${n.depth.toFixed(1)} mm (straight line to bone: ${toBone.toFixed(1)} mm)`);
+    if (STICK) ok(await page.evaluate(() => window.sim.mr.rodNeedle.lines().some((l) => /BONE CONTACT/.test(l.text))), 'NEEDLE page says BONE CONTACT');
+    else {
     ok(n.warned && n.over > 3 && n.over < 15, `the rod is ${n.over.toFixed(1)} mm deeper than the needle: warning shown`);
     ok(await page.evaluate(() => window.__says.some(([t, tone]) => /Pushing through bone - pull back/.test(t) && tone === 'red')), 'red message "Pushing through bone - pull back"');
     const nLines = await page.evaluate(() => { const m = window.sim.mr; m.dirty = true; return m.panelLines().map((l) => l.text); });
     ok(nLines.some((l) => /Pushing through bone/.test(l)), 'NEEDLE page of the MR panel says it too');
+    }
     const stopDepth = n.depth;
-    await move(line(toBone + 8), line(stopDepth - 5), 1.5, base, c0);
+    await hold('squeeze');   // new-ct/: out with the hand, from where it is
+    await move(line(toBone + 8), line(STICK ? toBone + 3 : stopDepth - 5), 1.5, base, c0);
     n = await ns();
     ok(!n.bone && Math.abs(n.depth - (stopDepth - 5)) <= 1.2 && !n.warned, `real depth back under the needle depth: the needle follows the rod again (${n.depth.toFixed(1)} mm)`);
 
     // withdraw: stays placed up to 5 mm out, leaves beyond
-    await move(line(stopDepth - 5), line(-3), 1.5, base, c0);
+    if (STICK) { await move(line(toBone + 3), line(3), 1.5, base, c0); await hold(''); await move(line(3), line(-3), 0.5, base, c0); }
+    else await move(line(stopDepth - 5), line(-3), 1.5, base, c0);
     n = await ns();
     ok(n.state === 'skin' && n.depth < 0.6, `rod tip 3 mm out of the skin: needle still placed at depth ${n.depth.toFixed(1)}`);
     await hold('squeeze');
@@ -432,6 +446,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     ok(n.state === 'skin' && n.punct === p1n + 1 && Math.abs(n.depth - 6) <= 1.2, 'push in again: a new skin puncture');
 
     // hand tremor: +-0.3 mm every frame changes nothing (smoothing + dead band)
+    await hold('');
     await page.evaluate(({ A, dR, sk, c }) => {
       const mid = A.map((x, i) => x + dR[i] * (sk + 6) / 1000); let f = 0;
       window.__dmin = 1e9; window.__dmax = -1e9;
@@ -442,6 +457,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     await page.waitForTimeout(3000);
     const jit = await page.evaluate(() => { cancelAnimationFrame(window.__samp); return [window.__dmin, window.__dmax]; });
     ok(jit[1] - jit[0] < 0.6, `hand tremor of 0.3 mm: needle depth moved only ${(jit[1] - jit[0]).toFixed(2)} mm`);
+    await hold('trigger');
     await move(line(6), line(20), 1, base, c0);
 
     // view: HIDDEN draws no needle, GHOST does; contrast works with the rod-driven needle
@@ -455,6 +471,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     await page.waitForTimeout(3000);
 
     // lost controller: the needle freezes and says so; it follows again when the controller is seen
+    await hold('squeeze');   // new-ct/: only the grip needs the hand (mrstick.cjs: the trigger goes on)
     await page.evaluate(() => { window.__emu = true; window.__says = []; });
     await move(line(20), line(35), 1, base, c0);
     await page.waitForFunction(() => !window.sim.mr.rodNeedle.tracked, null, { timeout: 15000 }).catch(() => {});
@@ -573,9 +590,10 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
       const len = await page.evaluate(() => window.sim.needle.length);
       ok(n.state === 'skin' && Math.abs(n.depth - len) < 0.01, `rod ${96} mm in: the ${len} mm needle holds at ${n.depth.toFixed(1)} mm`);
       ok(await page.evaluate(() => window.__says.some(([t]) => /Needle fully in/.test(t))), 'message "Needle fully in"');
+      await hold('squeeze');
       await move(fl(96), fl(60), 1, base, c0);
       n = await ns();
-      ok(Math.abs(n.depth - 60) <= 1.2, `back to 60 mm: the needle follows (${n.depth.toFixed(1)} mm)`);
+      ok(Math.abs(n.depth - (STICK ? len - 36 : 60)) <= 1.2, `back 36 mm: the needle follows (${n.depth.toFixed(1)} mm)`);
       await hold('squeeze');
       await move(fl(60), fl(-30), 1.2, base, c0);
       await hold('trigger');
