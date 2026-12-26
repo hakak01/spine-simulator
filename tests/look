@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Takes pictures of the simulator from the same fixed views every time, to compare before and after a change.
+// Run: tests/look          the test page (new-ct/)
+//      tests/look live     the live simulator
+// New pictures: tests/look-pictures/<page>/. Old ones (the last commit): the folder old/ in there. Commit the new ones with the change.
+const { chromium } = require('playwright');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..'), PAGE = process.argv[2] === 'live' ? '' : 'new-ct/', NAME = PAGE ? 'new-ct' : 'live';
+const REL = `tests/look-pictures/${NAME}/`, OUT = path.join(ROOT, REL), OLD = path.join(OUT, 'old/');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+// 3D views: the eye and the point looked at, in metres from the L4-5 centre (x: + = feet, y: + = up, z: + = the patient's left), and the layer
+const VIEWS3D = [
+  ['front', [0, 0.45, 1.5], [0, 0, 0], 'Skin'],                        // where the surgeon stands
+  ['side', [1.5, 0.45, 0], [0, 0, 0], 'Skin'],                         // from the feet
+  ['close-up', [0.1, 0.24, 0.24], [0.02, 0, 0], 'Nerves + vessels'],
+];
+const XRAYS = [['xray-ap', 0], ['xray-lateral', -90]];                 // C-arm: oblique in degrees, tilt 0
+
+(async () => {
+  const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 900, height: 675 }, deviceScaleFactor: 2 }), errs = [];
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.route('http://app.test/**', (route) => {   // the repo files, no web server needed (as in tests/browser/)
+    const p = decodeURIComponent(new URL(route.request().url()).pathname), file = ROOT + p;
+    if (!file.startsWith(ROOT + '/') || !fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+    route.fulfill({ status: 200, body: fs.readFileSync(file), contentType: TYPES[path.extname(p)] || 'application/octet-stream' });
+  });
+  await page.goto(`http://app.test/${PAGE}index.html`);
+  await page.waitForFunction(() => document.getElementById('loading').classList.contains('hide'), null, { timeout: 120000 });
+  await page.addStyleTag({ content: 'body > :not(#view3d) { visibility: hidden !important }' });   // only the 3D picture, no buttons
+  fs.mkdirSync(OLD, { recursive: true });
+  const save = async (name, buf) => {
+    fs.writeFileSync(`${OUT}${name}.jpg`, buf);
+    let old = null;
+    try { old = execFileSync('git', ['show', `HEAD:${REL}${name}.jpg`], { cwd: ROOT, maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { /* first run */ }
+    if (!old) { fs.rmSync(`${OLD}${name}.jpg`, { force: true }); console.log(`${REL}${name}.jpg   (no old picture yet)`); return; }
+    fs.writeFileSync(`${OLD}${name}.jpg`, old);
+    const pct = await page.evaluate(async (two) => {     // how much of the picture changed (a clear change of a point: over 12 of 255)
+      const [a, b] = await Promise.all(two.map(async (u) => { const i = new Image(); i.src = `data:image/jpeg;base64,${u}`; await i.decode();
+        const c = new OffscreenCanvas(450, 338).getContext('2d'); c.drawImage(i, 0, 0, 450, 338); return c.getImageData(0, 0, 450, 338).data; }));
+      let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k]))) > 12) n++;
+      return 400 * n / a.length;
+    }, [buf, old].map((x) => x.toString('base64')));
+    console.log(`${REL}${name}.jpg   ${pct.toFixed(1)} % changed`);
+  };
+  // the same needle every time: 35 degrees oblique to the chosen foramen, tip 10 mm before it
+  await page.evaluate(() => {
+    const s = window.sim, t = s.setup.targetWorld(), a = 35 * Math.PI / 180, out = t.clone().set(0, Math.cos(a), Math.sin(a) * (s.setup.side === 'L' ? 1 : -1)), E = t.clone();
+    while (s.needle.tissue.inBody(E)) E.addScaledVector(out, 0.0005);
+    s.needle.setStraight(E, out.negate(), E.distanceTo(t) * 1000 - 10);
+    s.setTilt(0); s.setObl(0); s.controls.enableDamping = false;
+  });
+  for (const [name, eye, at, layer] of VIEWS3D) {
+    await page.evaluate(([eye, at, layer]) => {
+      const s = window.sim, iso = s.carm.iso, V = iso.constructor;
+      s.setView(s.VIEWS.findIndex((v) => v.name === layer));
+      s.camera.position.copy(iso).add(new V(...eye)); s.controls.target.copy(iso).add(new V(...at)); s.controls.update();
+    }, [eye, at, layer]);
+    await page.waitForTimeout(800);
+    await save(name, await page.screenshot({ type: 'jpeg', quality: 85 }));
+  }
+  for (const [name, obl] of XRAYS) {
+    const url = await page.evaluate((o) => { const s = window.sim; s.setTilt(0); s.setObl(o); s.shot(); return document.getElementById('fluoro').toDataURL('image/jpeg', 0.92); }, obl);
+    await save(name, Buffer.from(url.split(',')[1], 'base64'));
+  }
+  console.log('page errors:', errs.length ? errs : 'none'); if (errs.length) process.exitCode = 1;
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

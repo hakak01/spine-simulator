@@ -1,3 +1,4 @@
 .ctwork/
 node_modules/
 __pycache__/
+tests/look-pictures/*/old/

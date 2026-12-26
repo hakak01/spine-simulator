@@ -16,7 +16,7 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
 - Do not read `README.md` or `docs/progress-archive.md` in full: grep them.
 - Pipe long output through `tail -20`; use -q for pip, npm and git.
 - Small edits only; never rewrite a whole file. For more than about 60 changed lines, give a 3-line plan and wait for OK.
-- Do not start sub-agents. No web search unless blocked. No screenshots unless he reports a visual fault.
+- Do not start sub-agents. No web search unless blocked.
 - Check with `node --check` and `node tests/mr/run.mjs | tail -20`. Run `tests/browser/` only if the step changes `src/xr.js` or `src/mr/`. He tests on the phone or Quest.
 - When compacting, keep file names, measurements, decisions and open problems.
 
@@ -34,6 +34,9 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
 
 ## Rules for the work
 
+- After any visual change, run tests/look, open the pictures, compare them with the old ones and my reference picture, list the faults, fix them, then show me the final pictures.
+  (`tests/look` = test page, `tests/look live` = live simulator. New pictures: `tests/look-pictures/<page>/`, commit them with the change; `old/` in there = last commit.
+  His reference pictures go in `tests/look-pictures/reference/`; none yet: ask him.)
 - When building any needle (injections or blocks), follow `docs/needle-rules.md`.
 - Mixed reality (MR) mode for TFESI (Quest 3 passthrough): plan in `SPEC.md`, status in `PROGRESS.md`.
   - `src/mr/` holds all MR code. `config.js` = every MR constant. `settings.js` = localStorage `spine-mr-settings-v1`.
