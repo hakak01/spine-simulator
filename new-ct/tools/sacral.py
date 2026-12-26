@@ -179,9 +179,9 @@ def build(lab, hu, sac, dura, verts, sp, anatomy):
                 levels[name][s] = (m, "mirrored")
 
     # modelled roots: canal -> foramen -> out in front of the sacrum
-    roots, veins, foramina = {}, [], {}
+    roots, veins, foramina, front, ganglia, source = {}, [], {}, {}, {}, {}
     for name, sides in levels.items():
-        roots[name], foramina[name] = {}, {}
+        roots[name], foramina[name], front[name] = {}, {}, {}
         for s, (f, how) in sides.items():
             sg = sa.SIDES[s]
             z = int(round(f[2]))
@@ -198,14 +198,22 @@ def build(lab, hu, sac, dura, verts, sp, anatomy):
             p2 = p2 + np.array([sg * 3, 3, -2])
             p3 = p2 + np.array([sg * 8, 8, -6])
             pts = [sa.free_spot(bone, q, 2) for q in (p0, p1, p2, p3)]
-            chan = sa.tube(lab.shape, pts[:3], [2.6, 2.6, 2.6]) & (hu < 130) & np.isin(lab, (1, 7, 14))
+            radius, wide, vein = [1.3, 1.5, 1.5, 1.4], pts[:3], [q + np.array([0, 1.2, -1.2]) for q in pts[:3]]
+            front[name][s] = (np.array(pts[2]) * sp).round(1).tolist()      # where the root comes out in front of the sacrum
+            t = sa.traced(name, s, sp)                                       # S1: the real root, traced on the CT
+            if t:
+                pts, radius = t[0], t[1]
+                ganglia.setdefault(name, {})[s], source.setdefault(name, {})[s] = t[2], t[3]
+                wide = [q for q in pts if q[2] >= p2[2] - 2]
+                vein = [sa.free_spot(bone, q - np.array([0, 2.4, 0]), 2) for q in wide]   # in the fat behind the root
+            chan = sa.tube(lab.shape, wide, [2.6] * len(wide)) & (hu < 130) & np.isin(lab, (1, 7, 14))
             lab[chan & (lab != CANAL)] = 13
-            root = sa.tube(lab.shape, pts, [1.3, 1.5, 1.5, 1.4]) & (hu < 130) & ~bone
+            root = sa.tube(lab.shape, pts, radius) & (hu < 130) & ~bone & ~np.isin(lab, (3, 10))
             lab[root] = 12
             roots[name][s] = [(np.array(q) * sp).round(1).tolist() for q in pts]
             foramina[name][s] = {"c": (np.array(f) * sp).round(1).tolist(), "from": how}
             # vein running with the root
-            veins.append([(np.array(q + np.array([0, 1.2, -1.2])) * sp).round(1).tolist() for q in pts[:3]])
+            veins.append([(np.array(q) * sp).round(1).tolist() for q in vein])
     # ventral sacral epidural plexus: two veins on the floor of the canal, hiatus to sac end and above
     for side in (-1, 1):
         line = []
@@ -226,6 +234,9 @@ def build(lab, hu, sac, dura, verts, sp, anatomy):
         "canal_axis": [(np.array([a[0], a[1], z]) * sp).round(1).tolist() for z, a in sorted(axis.items())][::3],
         "level_z": level_z,
         "roots": roots,
+        "ganglia": ganglia,
+        "roots_source": source,
+        "front": front,
         "foramina": foramina,
         "veins": veins,
     }

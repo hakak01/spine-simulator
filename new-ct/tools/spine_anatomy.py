@@ -8,16 +8,33 @@ z = superior). Codes written into the label volume:
 The dural sac is TotalSegmentator's "spinal_cord" label (code 3); in the lumbar
 region it covers the whole thecal sac (about 22 x 16 mm here).
 
-The root course is a model (CT cannot show roots): from the anterolateral sac at
+The roots L3-S1 come from roots_traced.json (traced on the CT). Only without that file's points
+the root course is a model: from the anterolateral sac at
 pedicle level, round the medial and lower border of the pedicle, through the upper
 foramen (dorsal root ganglion), then out laterally and downward toward the psoas.
 """
+import json
+import os
 import numpy as np
 from scipy import ndimage
 
 DISC, EPI, ROOT, FOR = 10, 11, 12, 13
 SOFT = (1, 7)          # soft tissue, muscle: may be relabelled
 SIDES = {"L": -1, "R": 1}  # patient left = smaller x
+
+
+# Roots traced on the CT (tools/trace_roots.py) and approved by the surgeon; they replace the formula below.
+TRACED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roots_traced.json")))["roots"]
+
+
+def traced(v, s, sp):
+    """(points in voxels, radius per point in voxels, ganglion index, sources) of a traced root, or None."""
+    t = TRACED.get(v + s)
+    if t is None:
+        return None
+    r = np.full(len(t["pts"]), 2.4 / sp[0])                    # root 2.4 mm, ganglion 3.6 mm: the same as drawn in softtissue.js
+    r[t["ganglion"]] = 3.6 / sp[0]
+    return [np.array(p, float) / sp for p in t["pts"]], r, t["ganglion"], t["source"]
 
 
 def sac_axis(sac):
@@ -222,7 +239,7 @@ def build(lab, sac, verts, sp, hu=None):
     epi = ring & ~sac & np.isin(lab, SOFT)
     lab[epi] = EPI
 
-    out = {"pedicles": {}, "roots": {}, "targets": {}}
+    out = {"pedicles": {}, "roots": {}, "ganglia": {}, "roots_source": {}, "targets": {}}
     order = ["L3", "L4", "L5", "S1"]
     peds = {v: {s: pedicle(verts[v], xc, yc, a, sg) for s, sg in SIDES.items()} for v in order}
     for v in order:
@@ -230,7 +247,7 @@ def build(lab, sac, verts, sp, hu=None):
                                   "zt": round(p["zt"] * sp[2], 1), "w": round(p["w"] * sp[0], 1)}
                               for s, p in peds[v].items()}
     for i, v in enumerate(order[:-1]):           # exiting root under pedicle v
-        out["roots"][v], out["targets"][v] = {}, {}
+        out["roots"][v], out["targets"][v], out["ganglia"][v], out["roots_source"][v] = {}, {}, {}, {}
         for s, sg in SIDES.items():
             p = peds[v][s]
             px, py, pz = p["c"]
@@ -244,8 +261,14 @@ def build(lab, sac, verts, sp, hu=None):
                 (px + sg * (w + 13), yc[z0] + 17.0, zb - 22),                # extraforaminal
             ]
             pts = [free_spot(bone, np.array(c)) for c in ctrl]
-            radius = [1.7, 1.7, 2.7, 2.0, 1.8]                               # voxels (2.5-4 mm)
-            root = tube(lab.shape, pts, radius) & ~bone & (lab != DISC) & (lab != 3)
+            radius, gang, src = [1.7, 1.7, 2.7, 2.0, 1.8], 2, ["guessed"] * 5  # voxels (2.5-4 mm)
+            real = traced(v, s, sp)
+            if real:
+                pts, radius, gang, src = real
+            out["ganglia"][v][s], out["roots_source"][v][s] = gang, src
+            root = tube(lab.shape, pts, radius) & ~bone & (lab != 3)
+            if not real:                                                      # a traced nerve wins over the modelled disc
+                root &= lab != DISC
             peri = tube(lab.shape, pts, np.array(radius) + 2.7) & np.isin(lab, SOFT + (EPI,))
             # foramen: between this pedicle and the one below, sac edge to pedicle edge
             fz0, fz1 = int(round(zb - 18 / sp[2])), int(round(pz))   # ~18 mm tall; bone is never relabelled
@@ -284,7 +307,9 @@ def build(lab, sac, verts, sp, hu=None):
                         room = min(dbone[x, y, z], droot[x, y, z] - 1.0)
                         if room < 1.0:
                             continue
-                        cands.append((room - 0.3 * (zb - z) - 0.15 * dx, (x, y, z)))
+                        # 2.5 mm of room is enough: then stay close under the pedicle and near the body line, in the
+                        # safe triangle. (With the real nerves the roomiest spot is at the back of the foramen.)
+                        cands.append((min(room, 2.5) - 0.3 * (zb - z) - 0.15 * dx - 0.15 * max(0, pw - y), (x, y, z)))
             cands.sort(reverse=True)
             best, rng = None, None
             for score, q in cands[:60]:

@@ -22,8 +22,8 @@ from prepare_ct import save_mesh, mesh, centroid_mm       # noqa: E402
 
 CASE = "0104"
 URL = "https://huggingface.co/datasets/OpenSpineConsortium/CTSpinoPelvic1K/resolve/main/"
-OUT = os.path.join(os.path.dirname(HERE), "data")
 WORK = sys.argv[1] if len(sys.argv) > 1 else "/tmp/newct"
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(HERE), "data")      # a second folder = trial build
 MM = 1.5
 JOINT_Z = {"scj": 38, "cj1": 31}      # 1.5 mm voxels: sacrococcygeal 57 mm, first intercoccygeal 47 mm (sagittal slices)
 LAB = {"L1": 20, "L2": 21, "L3": 22, "L4": 23, "L5": 24, "sacrum": 26, "S1": 29, "hip_a": 30, "hip_b": 31}
@@ -136,7 +136,7 @@ def main():
     lm["S1"] = centroid_mm(sacr[:, :, t25:], sp, t25)
     lm["coccyx_tip"] = centroid_mm(sacr[:, :, tip:tip + 3], sp, tip)
     lm["sacrococcygeal"], lm["sacral_hiatus"] = A["impar"]["scj"]["c"], A["sacral"]["hiatus_centre"]
-    old = json.load(open(os.path.join(os.path.dirname(OUT), "..", "data", "ct.json")))
+    old = json.load(open(os.path.join(HERE, "..", "..", "data", "ct.json")))
     meta = {"source": f"CTSpinoPelvic1K v6, case {CASE}, CC BY-NC-SA 4.0, doi:10.5281/zenodo.22139643; CT from TCIA CT COLONOGRAPHY, doi:10.7937/K9/TCIA.2015.NWTESAY1",
             "dims": [int(d) for d in dims], "spacing": [MM] * 3, "encoding": old["encoding"], "labels": old["labels"],
             "landmarks": lm, "anatomy": A, "soft": soft, "bone_parts": parts}

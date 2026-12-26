@@ -1,6 +1,7 @@
 // Soft tissues for the see-through views: dural sac, nerve roots, arteries, veins,
 // discs, muscles and the thoracolumbar fascia. Meshes come from this patient's CT
-// (tools/soft_tissue.py); nerve roots and lumbar segmental arteries are modelled.
+// (tools/soft_tissue.py); nerve roots L3-S1 are traced on the CT (roots_source in ct.json: traced
+// or guessed); roots S2-S4 and lumbar segmental arteries are modelled.
 import * as THREE from 'three';
 
 export const VIEWS = [
@@ -46,32 +47,37 @@ export class SoftTissue {
     await Promise.all(Object.entries(soft.files).map(async ([name, file]) => {
       try { add(name, meshGeometry(await fetchBin(`data/${file}`))); } catch (e) { console.warn('soft tissue', name, e.message); }
     }));
-    // nerve roots (modelled): a tube along each root, thicker at the dorsal root ganglion
+    // nerve roots: a tube along each root, thicker at the dorsal root ganglion
     const roots = new THREE.Group();
     const rootMat = new THREE.MeshStandardMaterial(MATS.roots);
-    for (const lv of Object.values(meta.anatomy.roots)) {
-      for (const pts of Object.values(lv)) {
+    const ganglion = (P, g) => {
+      const drg = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), rootMat);
+      drg.position.copy(P[g]);
+      drg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P[g + 1].clone().sub(P[g - 1]).normalize());
+      drg.scale.set(1, 1.7, 1);
+      roots.add(drg);
+    };
+    for (const [lv, sides] of Object.entries(meta.anatomy.roots)) {
+      for (const [s, pts] of Object.entries(sides)) {
         const P = pts.map((p) => new THREE.Vector3(...p));
         const start = P[0].clone().add(P[0].clone().sub(P[1]).setLength(4));   // begins inside the sac
         const curve = new THREE.CatmullRomCurve3([start, ...P]);
         roots.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 2.4, 8, false), rootMat));
-        const drg = new THREE.Mesh(new THREE.SphereGeometry(3.6, 12, 10), rootMat);
-        drg.position.copy(P[2]);
-        drg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), P[3].clone().sub(P[1]).normalize());
-        drg.scale.set(1, 1.7, 1);
-        roots.add(drg);
+        ganglion(P, meta.anatomy.ganglia?.[lv]?.[s] ?? 2);
         const end = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 6), rootMat);
         end.position.copy(P[P.length - 1]);
         roots.add(end);
       }
     }
-    // sacral roots S1-S4 (modelled): canal -> foramen -> in front of the sacrum
+    // sacral roots (S1 traced, S2-S4 modelled): canal -> foramen -> in front of the sacrum
     const S = meta.anatomy.sacral;
     if (S) {
-      for (const lv of Object.values(S.roots)) {
-        for (const pts of Object.values(lv)) {
-          const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-          roots.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 1.9, 8, false), rootMat));
+      for (const [lv, sides] of Object.entries(S.roots)) {
+        for (const [s, pts] of Object.entries(sides)) {
+          const P = pts.map((p) => new THREE.Vector3(...p)), g = S.ganglia?.[lv]?.[s];
+          const curve = new THREE.CatmullRomCurve3(P);
+          roots.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, g ? 2.4 : 1.9, 8, false), rootMat));
+          if (g) ganglion(P, g);
         }
       }
     }

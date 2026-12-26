@@ -139,7 +139,7 @@ def main():
         print("%s %2d points, %2d traced | seen %3d%% of path | repeat SD %.1f mm (worst %.1f) | nearest bone %.1f mm, points in bone %d | ganglion x %+.0f z %.0f: %d HU, fat %d%s"
               % (key, len(pts), src.count("traced"), vis.mean() * 100, sd.mean(), sd.max(), at(G["dl"], pp).min(), inb, P[gi][0] - MID, P[gi][2], hu[gi], fat[gi], "" if area is None else ", area %.0f mm2" % area))
     js = {k: {a: b for a, b in v.items() if a[0] != "_"} for k, v in res.items()}
-    json.dump({"frame": "mesh mm = canonical CT mm - (0, 49.5, 0)", "status": "waiting for the surgeon's approval", "roots": js}, open(os.path.join(HERE, "roots_traced.json"), "w"), indent=0)
+    json.dump({"frame": "mesh mm = canonical CT mm - (0, 49.5, 0)", "status": "new trace: show docs/new-ct-nerves.png to the surgeon again", "roots": js}, open(os.path.join(HERE, "roots_traced.json"), "w"), indent=0)
     sheet(res)
 
 

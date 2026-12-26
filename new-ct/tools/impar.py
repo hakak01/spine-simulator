@@ -164,10 +164,10 @@ def build(lab, hu, sac, sp, anatomy, joint_z):
     for s, sg in sa.SIDES.items():
         pts = []
         for lv in ("S1", "S2", "S3", "S4"):
-            r = S["roots"].get(lv, {}).get(s)
+            r = S["front"].get(lv, {}).get(s)
             if not r:
                 continue
-            p2 = np.array(r[2]) / sp
+            p2 = np.array(r) / sp
             off = max(4 / sp[0], abs(p2[0] - xm) - 7 / sp[0])
             x = int(round(xm + sg * off)); z = int(round(p2[2]))
             yb = front_y[x, z] if 0 <= z < front_y.shape[1] and front_y[x, z] >= 0 else p2[1] - 2

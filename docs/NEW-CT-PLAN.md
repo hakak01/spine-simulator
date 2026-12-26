@@ -67,10 +67,16 @@ Step 2a done (26 Dec 2026), waiting for his approval of `docs/new-ct-nerves.png`
   ligament or facet capsule labels. Too coarse. Its trained model is already used for our muscles, vessels and dural sac. Do not repeat.
 - To correct a ring: change that point in SEED, run again, show him the sheet again.
 
-Step 2b, only after he writes "nerves approved":
-- `spine_anatomy.build` and `sacral.build`: use the points of `roots_traced.json` instead of the formula (S1 only in sacral.py).
-  Write `roots_source` in ct.json, relabel code 12, rebuild the TFESI targets, check that all 6 are still "epidural".
-- soft_tissue.py uses root point [2] as the ganglion, and softtissue.js draws it: give them the `ganglion` index of the json.
+Step 2b done (26 Dec 2026), he wrote "nerves approved":
+- L3-L5 (`spine_anatomy.py`) and S1 (`sacral.py`) use `roots_traced.json`. ct.json has `roots_source` and `ganglia` (point index).
+  Only labels, discs and ct.json changed; bones, muscles, vessels, caudal and impar data are identical. Trial build: give
+  `prepare_new_ct.py WORKDIR OUTDIR`. torch comes from PyPI (download.pytorch.org is blocked). About 5 min, then 1 min per rebuild.
+- The old formula nerves were 3-5 mm away from the real ones at L3-L5 and 6 mm at S1 (worst 16 mm).
+- Traced nerves win over the modelled disc (the L5-S1 disc filled the place of the left L5 ganglion).
+- Target rule: 2.5 mm of room is enough, then as close as possible under the pedicle and the body line. Before, the L3 targets
+  jumped to the back of the foramen. L4 right and L5 right still lie 6 mm behind the body line (only reachable spot at L5 right).
+- Checked on the page: 6 of 6 targets "epidural", straight path from skin with no bone and no nerve; 4.9-7.1 mm to the nerve centre.
+- Known: the upper quarter of the S1 root lies inside the dural sac label (TotalSegmentator draws the sac wide there).
 
 ## Step 3. Fine parts from hakak01/Lumb3r-vr
 

@@ -68,7 +68,7 @@ def lumbar_arteries(art, lab, verts, anatomy, sac, sp):
         out[v] = {}
         solid = ndimage.binary_closing(verts[v] | bone, iterations=2)   # whole vertebra, marrow included
         for s, sg in spine_anatomy.SIDES.items():
-            drg = np.array(anatomy["roots"][v][s][2]) / sp          # voxel coords
+            drg = np.array(anatomy["roots"][v][s][anatomy["ganglia"][v][s]]) / sp          # voxel coords
             a0 = np.arctan2(start[1] - c[1], start[0] - c[0])
             a1 = np.arctan2(drg[1] - c[1], drg[0] - c[0])
             lat = 0.0 if sg > 0 else np.pi                           # pass round the lateral side
@@ -100,7 +100,7 @@ def lumbar_arteries(art, lab, verts, anatomy, sac, sp):
 
 def build(load, sl, body, lab, hu, verts, anatomy, sp, mesh, save):
     """Write the mesh files; returns the info block for ct.json."""
-    info = {"files": {}, "modelled": ["nerve roots", "lumbar segmental arteries", "sacral roots", "sacral veins", "sacrococcygeal ligament",
+    info = {"files": {}, "modelled": ["guessed parts of the roots L3-S1", "lumbar segmental arteries", "sacral roots S2-S4", "sacral veins", "sacrococcygeal ligament",
                                     "ganglion impar", "sympathetic trunks", "median sacral vessels"]}
 
     def emit(name, mask, tris, sigma=0.8, level=0.5):
