@@ -63,6 +63,8 @@ Step 2a done (26 Dec 2026), waiting for his approval of `docs/new-ct-nerves.png`
   0271 (F 70, 0.625 mm): scoliosis, gas in the L3-S1 discs, arthritic facets, bone 130 HU (0104: 255). 0809 and 0569: gas in L5-S1, supine.
   0273 (M 55, prone, 0.7 mm spacing): healthy discs, noise 39 HU (0104: 45), but tilted, less clear facet gaps, little fat round the nerves.
   In-plane edge width at the back skin (10-90%): 0104 1.26 mm, 0271 1.54 mm, 0273 1.64 mm. So 0104 is the sharpest in the slice.
+- Zenodo 10047292 (TotalSegmentator dataset v2.0.1, 1228 CTs, CC BY 4.0) looked at: scans are stored at 1.5 mm (12 of 12 checked), no nerve,
+  ligament or facet capsule labels. Too coarse. Its trained model is already used for our muscles, vessels and dural sac. Do not repeat.
 - To correct a ring: change that point in SEED, run again, show him the sheet again.
 
 Step 2b, only after he writes "nerves approved":
