@@ -55,6 +55,10 @@ Step 2a done (26 Dec 2026), waiting for his approval of `docs/new-ct-nerves.png`
 - 0 points in bone (nearest 1.6 mm). 16 repeat traces from shifted picks: SD 0.7-1.1 mm, worst single spot 2.6 mm (L4 right).
 - Ganglion centres 10-54 HU, none in fat. L3 right, L4 right and both L5 have no clear fat border there: less sure.
 - Follow L5 to 34 mm from the midline (it lies on the sacral ala), L4 to 31 mm. L3 enters the psoas at 23 mm: guessed after that.
+- Hugging Face is allowed since 26 Dec 2026. Its CT is the same scan (mean difference 0.07 HU), L3-L5 labels identical: no gain.
+- Second scan of this patient (supine, 1.0 mm, B30f, series ...50.4.79412) tested, one rigid fit per vertebra (Dice 0.92-0.94):
+  averaging cut noise 45 -> 30 HU but the nerves were NOT clearer (contrast L5 right 52 -> 37 HU). Do not repeat.
+  As a check it agrees: supine and prone paths 0.6-1.3 mm apart (same starting picks); ganglia 0.1-2.2 mm apart.
 - To correct a ring: change that point in SEED, run again, show him the sheet again.
 
 Step 2b, only after he writes "nerves approved":
