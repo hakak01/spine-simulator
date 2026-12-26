@@ -7,6 +7,7 @@
 // Phone and VR mode do not use anything here: setupMR returns null when MR is not offered.
 import * as THREE from 'three';
 import { VRPanel } from '../vrpanel.js';
+import { VIEWS } from '../softtissue.js';
 import * as C from './config.js';
 import { settings, changed, onChange, exportJSON, importJSON } from './settings.js';
 import { Calibrator, rowMajor } from './calibration.js';
@@ -51,7 +52,7 @@ class MRMode {
     this.calHand = settings.needleHand;   // which controller's rod the calibration buttons act on
     this.note = null;          // last message on the panel: { ok, text }
     this.dirty = true; this.lastDraw = 0; this.placeIn = 0; this.exitArmed = -1e9; this.helpOn = true;
-    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient) | 'needle' (the rod-driven needle)
+    this.page = 'rod';         // MR panel page: 'rod' (rod calibration) | 'block' (block + patient) | 'needle' (the rod-driven needle) | 'view' (layers + table)
     // controllers: our own listeners on the same three.js objects that src/xr.js uses
     this.ctrl = [0, 1].map((i) => {
       const s = { c: o.renderer.xr.getController(i), g: o.renderer.xr.getControllerGrip(i), source: null };
@@ -99,7 +100,7 @@ class MRMode {
     }
   }
   /** Grip pressed, not on the C-arm screen: the C-arm controller steps the anatomy view. */
-  grip(src) { if (this.role(src) === 'carm') this.ctx.toggleBones(); }
+  grip(src) { if (this.role(src) === 'carm') this.showLayer(this.soft.view + 1); }
 
   // ---------- entering and leaving ----------
   async enter() {
@@ -126,7 +127,8 @@ class MRMode {
       monPos: xr.monitor.position.clone(), monQuat: xr.monitor.quaternion.clone(), help: xr.helpPlane.material.map,
     };
     scene.background = null;                          // passthrough: the real room shows behind
-    this.room.forEach((r) => { r.visible = false; });  // virtual floor and table
+    this.room.forEach((r) => { r.visible = false; });  // virtual floor and table (afterSoft() shows the table with the patient)
+    this.room.slice(1).forEach((r) => this.simRoot.add(r));   // the table moves with the patient on the block
     this.carmModel.visible = C.MR_SHOW_CARM_MODEL;
     if (this.setup.proc !== 'tfesi') this.ctx.setProc('tfesi');   // MR is for TFESI only
     const procBtn = xr.panel.widgets.find((k) => k.id === 'proc');
@@ -152,7 +154,7 @@ class MRMode {
     this.block.sessionEnd();                          // simRoot back to identity
     this.rodNeedle.sessionEnd();                      // no needle, no pen marker left for VR / phone
     scene.background = s.bg;
-    this.room.forEach((r, i) => { r.visible = s.room[i]; });
+    this.room.forEach((r, i) => { scene.add(r); r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
     xr.monitor.position.copy(s.monPos); xr.monitor.quaternion.copy(s.monQuat);   // VR keeps its own screen place
     xr.helpPlane.material.map = s.help; xr.helpPlane.material.needsUpdate = true;
@@ -177,10 +179,26 @@ class MRMode {
     soft.apply();
   }
 
+  /** A layer (anatomy view) as on the website: a hidden patient is shown first, and Skin is the full skin. */
+  showLayer(i) {
+    if (settings.patientView === 'hidden' || i % VIEWS.length === 0) this.setPatientView('solid');
+    this.ctx.setView(i);
+    this.dirty = true;
+  }
+
+  /** The table leg reaches the real floor (room y = 0), whatever the height of the block. */
+  fitLeg() {
+    const leg = this.room[3], h = leg.geometry.parameters.height;
+    const top = this.simRoot.localToWorld(new THREE.Vector3(leg.position.x, h, leg.position.z)).y;
+    leg.scale.y = Math.max(0.01, top / h);
+    leg.position.y = h - h * leg.scale.y / 2;
+  }
+
   // runs after every anatomy-view change in MR (src/softtissue.js apply())
   afterSoft(v) {
     const soft = this.soft, pv = settings.patientView;
     soft.patient.visible = pv !== 'hidden';
+    this.room.slice(1).forEach((r) => { r.visible = settings.showTable && pv !== 'hidden'; });
     if (pv === 'ghost') {                              // skin 25 % + bones (+ the anatomy view's inner parts)
       const m = soft.skinMat;
       m.transparent = true; m.opacity = Math.min(v.skin, C.GHOST_SKIN_OPACITY); m.depthWrite = false; m.needsUpdate = true;
@@ -455,6 +473,7 @@ class MRMode {
     if (cal && cal.kind === 'block') return this.block.lines();
     if (!cal && this.page === 'block') return this.block.lines();
     if (!cal && this.page === 'needle') return this.rodNeedle.lines();
+    if (!cal && this.page === 'view') return [{ ok: null, text: 'Press a layer to see it. PATIENT HIDDEN (top row) hides the patient and the table, so you see your hands and the block.' }];
     if (!cal) {
       out.push(...this.rodLines());
       if (this.note) out.push(this.note);
@@ -510,10 +529,15 @@ class MRMode {
     P.button('clear', 206, 220, 170, 58, 'CLEAR CONTRAST', () => this.ctx.clearContrast());
     P.button('help', 388, 220, 170, 58, 'HELP CARD', () => this.setHelp(!this.helpOn), () => this.helpOn);
     P.button('screen', 570, 220, 174, 58, 'SCREEN HERE', () => { const hp = this.headPos(); if (hp) this.placeMonitor(hp); });
-    // three pages: RODS (rod calibration), BLOCK + PATIENT (block calibration, session 2), NEEDLE (the rod-driven needle, session 3)
-    P.button('pg_rod', 24, 296, 232, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
-    P.button('pg_block', 268, 296, 232, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
-    P.button('pg_needle', 512, 296, 232, 54, 'NEEDLE', () => { this.page = 'needle'; this.dirty = true; }, () => this.page === 'needle');
+    // four pages: LAYERS (anatomy layers, table), RODS (rod calibration), BLOCK + PATIENT (block calibration, session 2), NEEDLE (the rod-driven needle, session 3)
+    P.button('pg_rod', 24, 296, 171, 54, 'RODS', () => { this.page = 'rod'; this.dirty = true; }, () => this.page === 'rod');
+    P.button('pg_block', 207, 296, 171, 54, 'BLOCK + PATIENT', () => { this.page = 'block'; this.dirty = true; }, () => this.page === 'block');
+    P.button('pg_needle', 390, 296, 171, 54, 'NEEDLE', () => { this.page = 'needle'; this.dirty = true; }, () => this.page === 'needle');
+    P.button('pg_view', 573, 296, 171, 54, 'LAYERS', () => { this.page = 'view'; this.dirty = true; }, () => this.page === 'view');
+    // LAYERS page
+    VIEWS.forEach((v, i) => P.button(`v_${i}`, 24 + (i % 3) * 244, 366 + Math.floor(i / 3) * 70, 232, 58, v.name.toUpperCase(), () => this.showLayer(i),
+      () => settings.patientView !== 'hidden' && this.soft.view === i));
+    P.button('v_table', 512, 506, 232, 58, 'TABLE', () => { settings.showTable = !settings.showTable; changed(); this.applyView(); }, () => settings.showTable);
     // RODS page
     HANDS.forEach((hd, i) => P.button(`ch_${hd}`, 24 + i * 364, 366, 356, 58, `ROD ON ${UPPER(hd)} CONTROLLER`, () => { this.calHand = hd; this.dirty = true; }, () => this.calHand === hd));
     P.button('calib', 24, 436, 232, 62, 'CALIBRATE', () => this.startCalib(this.calHand));
@@ -544,6 +568,7 @@ class MRMode {
       if (['next', 'cancel'].includes(k.id)) k.when = () => !!this.cal && !blockJob();
       if (/^(b_|st_|sh_)/.test(k.id)) k.when = () => idle() && blockPage();
       if (/^n_/.test(k.id)) k.when = () => idle() && needlePage();
+      if (/^v_/.test(k.id)) k.when = () => idle() && this.page === 'view';
       if (k.id === 'b_cancel') k.when = blockJob;
     }
     P.mesh.position.set(...C.MR_PANEL_POS);
@@ -556,7 +581,7 @@ class MRMode {
     P.widgets.find((k) => k.id === 'len').label = `NEEDLE ${this.needle.length === 89 ? '3.5' : '5'} IN`;
     P.widgets.find((k) => k.id === 'exit').label = performance.now() - this.exitArmed < 4000 ? 'PRESS AGAIN' : 'EXIT MR';
     P.lines = this.panelLines();
-    P.textTop = this.cal ? (this.cal.kind === 'block' ? 470 : 540) : { rod: 540, block: 680, needle: 470 }[this.page];
+    P.textTop = this.cal ? (this.cal.kind === 'block' ? 470 : 540) : { rod: 540, block: 680, needle: 470, view: 610 }[this.page];
     P.draw();
     this.lastDraw = performance.now();
     this.dirty = false;
@@ -589,7 +614,7 @@ class MRMode {
       ['#cfe8ff', `${UPPER(c)}: ${aName(c)} shot · ${bName(c)} AP / LAT · stick click live · grip next view`],
       ['#cfe8ff', 'The rod IS the needle: push it in the foam. Bone stops the virtual one'],
       ['#cfe8ff', 'Point at a button + trigger to press it. Screen: point + hold grip'],
-      ['#cfe8ff', 'Rod + block calibration, patient view: MR panel (right of screen)'],
+      ['#cfe8ff', 'Layers, table, rod + block calibration: MR panel (right of screen)'],
       ['#cfe8ff', 'Calibrating: that controller\'s trigger = start / stop, A or X = next'],
       ['#ffd27a', 'EXIT MR: under the screen or on the MR panel (press twice)'],
     ];

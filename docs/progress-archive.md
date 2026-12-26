@@ -184,3 +184,10 @@ Things to check on the headset (for session 4):
 - Rod length past the controller (about 120 mm expected).
 
 - 25 Dec 2026: token rules, file map and read blocks added to CLAUDE.md.
+
+## New CT, moved from PROGRESS.md on 26 Dec 2026
+- New CT (`docs/NEW-CT-PLAN.md`) Step 1: test copy `new-ct/` added (26 Dec 2026). Not yet tested.
+- Nerves: seen part of the path, left/right: L3 100/77%, L4 77/41%, L5 35/63%, S1 100/100%. The rest is marked "guessed".
+  Supine scan of the same patient: same paths (0.6-1.3 mm apart). Averaging both scans did not make the nerves clearer.
+- Step 3: capsule and fat come from the CT, not from Lumb3r-vr (the copies did not fit). For looking only: the needle does not feel them.
+- Cases 0271, 0273, 0569, 0809 and Zenodo 10047292 (1.5 mm) looked at, none better: we stay with 0104.

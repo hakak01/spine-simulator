@@ -20,6 +20,7 @@ export function defaults() {
     version: 1,
     needleHand: 'right',                    // the controller with the rod: 'right' | 'left'
     patientView: 'hidden',                  // 'hidden' | 'ghost' | 'solid'
+    showTable: true,                        // the virtual table under the patient (not when the patient is hidden)
     filter: { ...FILTER_DEFAULT },          // One Euro smoothing of the needle controller (the needle only, never the calibration)
     rods: { right: rodDefaults(), left: rodDefaults() },
     // session 2: the block (room positions of the 3 stickers at calibration, m) and the patient on it

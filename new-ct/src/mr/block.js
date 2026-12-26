@@ -86,6 +86,7 @@ export class Block {
       this._m.decompose(root.position, root.quaternion, this._s);
     }
     root.updateMatrixWorld(true);
+    this.mr.fitLeg();
     this.drawOutline();
     this.mr.dirty = true;
   }

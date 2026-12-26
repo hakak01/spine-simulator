@@ -48,7 +48,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     // (the real app runs on https, where it exists).
     if (!crypto.randomUUID) crypto.randomUUID = () => '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (Math.random() * 16) >> (c / 4)).toString(16));`);
   await page.addInitScript(HELPERS);
-  await page.goto('http://app.test/index.html?mr=1');
+  await page.goto(`http://app.test/${process.env.APP || ''}index.html?mr=1`);   // APP=new-ct/ tests the copy with the new CT
   await page.waitForFunction(() => document.getElementById('loading').classList.contains('hide'), null, { timeout: 180000 });
   const step = async (name, fn, arg) => { const r = await page.evaluate(fn, arg); console.log(name, JSON.stringify(r)); return r; };
   const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) process.exitCode = 1; };
@@ -88,6 +88,17 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   ok(/needle tip/.test(r.cread), 'right trigger = inject contrast (asks for the needle first)');
   await page.evaluate(() => { tap('left', 'thumbstick'); });
   await page.waitForTimeout(400);
+
+  // LAYERS page (new-ct/ only so far): every layer button shows its layer, the table comes with the patient, its leg reaches the floor
+  if (await page.evaluate(() => window.sim.mr.panel.widgets.some((k) => k.id === 'v_table'))) {
+    r = await step('layers', () => { const s = window.sim, m = s.mr, W = (id) => m.panel.widgets.find((k) => k.id === id), [, table, , leg] = m.room;
+      const views = s.VIEWS.map((v, i) => { W(`v_${i}`).onClick(); return s.soft.patient.visible && W(`v_${i}`).isOn() && s.soft.skinMat.opacity === v.skin && v.show.every((n) => !s.soft.parts[n] || s.soft.parts[n].visible); });
+      const on = table.visible && table.parent === s.simRoot; W('v_table').onClick(); const off = !table.visible; W('v_table').onClick();
+      s.simRoot.position.y = 0.1; m.fitLeg(); s.simRoot.updateMatrixWorld(true); const b = new s.camera.position.constructor(0, -0.375, 0).applyMatrix4(leg.matrixWorld).y;
+      s.simRoot.position.y = 0; m.fitLeg(); m.setPatientView('hidden'); return { views, on, off, legFloor: b, hid: !table.visible }; });
+    ok(r.views.every(Boolean), 'every layer button shows its layer');
+    ok(r.on && r.off && r.hid && Math.abs(r.legFloor) < 1e-6, 'table: moves with the patient, button, hidden with the patient, leg on the floor');
+  }
 
   // ---------- rod calibration of the RIGHT controller: pivot, then spin ----------
   const TIP = [0.02, -0.03, -0.165], DENT = [0.3, 0.85, -0.25];

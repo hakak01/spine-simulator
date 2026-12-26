@@ -61,7 +61,7 @@ const TABLE_TOP = 0.8, MIDLINE_Z = -0.45;
 const table = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, 0.52), new THREE.MeshStandardMaterial({ color: 0x3b4655 }));
 table.position.set(0, TABLE_TOP - 0.025, MIDLINE_Z);
 const pad = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.012, 0.5), new THREE.MeshStandardMaterial({ color: 0x5a6b7c }));
-pad.position.set(0, TABLE_TOP - 0.006, MIDLINE_Z);
+pad.position.set(0, TABLE_TOP - 0.005, MIDLINE_Z);   // 1 mm above the table top: no flicker
 const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, TABLE_TOP - 0.05, 0.3), new THREE.MeshStandardMaterial({ color: 0x2f3742 }));
 leg.position.set(0.6, (TABLE_TOP - 0.05) / 2, MIDLINE_Z);
 scene.add(table, pad, leg);
@@ -820,7 +820,7 @@ async function start() {
     state.shots = 0;
     readout();
     const xrCtx = {
-      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, toggleBones, needle,
+      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, toggleBones, setView, needle,
       injectContrast, toggleHideContrast, clearContrast, pen,
       setProc, setRoute, contrastML, setCurved, setFlex, saveCArm, gotoSavedCArm, carm, setup, setRoot, setSide, setPlate, setTilt, setObl, setAlong, along, setupCentre, setupCheck,
       tray: new THREE.Vector3(0.38, TABLE_TOP + 0.03, MIDLINE_Z + 0.36),

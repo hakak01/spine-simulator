@@ -96,12 +96,16 @@ rods on the same Quest. Copied files keep their logic; only imports change.
 - Session: `immersive-ar`, optional features `local-floor` and `anchors`
   (as Kn33-arthos). Scene background is cleared (transparent), so the real room
   shows. The virtual floor, table and C-arm model are hidden in MR.
+  `new-ct/`: the table shows with the patient (TABLE button, `settings.showTable`), is moved into `simRoot`,
+  and its leg is stretched to the real floor (`fitLeg`).
 - "EXIT MR" in the headset: the EXIT button under the screen and on the wrist
   (press twice, as in VR) and on the MR panel.
 - **Patient view**: HIDDEN (default) / GHOST (skin 25% + bones) / SOLID.
   Reason: virtual pixels cover the passthrough, so a solid back would hide the
   hand and the rod. GHOST keeps the anatomy view's inner parts but limits the
   skin to 25%. SOLID = as in VR (the anatomy views work as usual).
+  `new-ct/`: the LAYERS page has a button for each anatomy view (`showLayer`). Choosing a layer (also with the
+  grip) while HIDDEN sets SOLID; Skin always sets SOLID.
 - **C-arm screen**: starts just beyond the far side of the block, in the line
   of sight, facing the user (before block calibration: beyond the target on
   the virtual patient). Still movable: point at it and hold grip.
@@ -296,6 +300,7 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
   foramen under the centre, skin on the top), shift and its limit, skin match
   and its limit, sticker check; session 3 adds the entry point, real depth, the needle step rules and the foam rest
   check; session 4 adds `entryGate`, the "only through the skin" rule).
+- `APP=new-ct/ node tests/browser/mrsession.cjs` tests the copy with the new CT (also its LAYERS page and table).
 - Browser: the page still loads in phone mode and VR mode with no console
   errors (`tests/browser/pagecheck.cjs`), VR still works in an emulated Quest 3
   (`vrsession.cjs`), and the MR flow works in an emulated Quest 3
@@ -315,8 +320,11 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
 1. SPEC.md, PROGRESS.md, copy the files, Features 1 and 2.
 2. Feature 3 (done).
 3. Feature 4 (done).
-4. Fixes after the user's headset test. Part 1 (done, before the headset notes): the missing tests, the "only
+4. Fixes after the user's headset test (LAYERS page and table done in `new-ct/`, 26 Dec 2026). Part 1 (done, before the headset notes): the missing tests, the "only
    through the skin" entry rule, the headset checklist `docs/mr-headset-test.md`. Part 2: the fixes from the notes.
+5. (plan, waits for his OK; `new-ct/` first) C-arm in MR: a C-ARM on/off button; grab with the C-arm controller's grip:
+   detector or tube = swing (oblique / tilt, limits as `moveCArm`), the C = slide (`panCArm`). The C goes on the side away from the
+   user (`standSide`), and the screen moves further back so that the C does not cut it (now 35 cm from the centre, the C needs about 60).
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,
