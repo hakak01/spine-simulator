@@ -40,6 +40,8 @@ export const CARM_MOVE_M_PER_S = 0.08;                   // C-arm controller tri
 // holding the C-arm model with the grip (carmgrab.js)
 export const CARM_GRAB_REACH_M = 2;                      // the laser holds it up to this far away
 export const CARM_GRAB_BACK_M = 0.1;                     // the laser starts this far behind the controller: a hand ON the C-arm holds it too
+export const CARM_CLEAR_OPACITY = 0.15;                  // the C-arm is see-through while it hides the needle or the X-ray screen
+export const CARM_CLEAR_S = 0.5;                         // ... and this long after
 export const CARM_GRAB_TILT_MIN_SIDE = 0.35;             // within about 20 degrees of a lateral the hand only changes the oblique
 
 // ---------- rod (needle) calibration ----------

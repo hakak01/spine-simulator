@@ -24,6 +24,9 @@ export class CarmGrab {
     this.ray = new THREE.Raycaster();
     this.ray.far = C.CARM_GRAB_REACH_M;
     this.parts = mr.carmModel.children.filter((m) => m.name);
+    this.mats = [...new Set(mr.carmModel.children.filter((m) => m.material.isMeshStandardMaterial).map((m) => m.material))];
+    this.eye = new THREE.Raycaster();
+    this.clear = 0; this.wait = 0;
   }
 
   /** The part of the C-arm this controller points at (or touches), or null. */
@@ -42,6 +45,27 @@ export class CarmGrab {
     this.held = { c, part: h.object.name, at: c.worldToLocal(h.point.clone()), obl: carm.obl, tilt: carm.tilt };
     this.held.last = this.point();
     return true;
+  }
+
+  /** Every frame: the C-arm is see-through while it hides the needle or the X-ray picture from the eyes (head: room position). */
+  fade(head, dt) {
+    const { needle, xr, carmModel } = this.mr, { hubG, tip } = needle.model.userData;
+    this.clear -= dt; this.wait -= dt;
+    if (head && carmModel.visible && this.wait <= 0) {
+      this.wait = 0.1;
+      const pts = needle.model.visible ? [hubG, tip].map((m) => m.getWorldPosition(new THREE.Vector3())) : [];
+      for (const [x, y] of [[0, 0], [-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) pts.push(xr.monitor.localToWorld(new THREE.Vector3(x, y + C.MONITOR_SCREEN_Y_IN_GROUP_M, 0)));
+      if (pts.some((p) => {
+        this.eye.far = p.distanceTo(head);
+        this.eye.set(head, p.sub(head).normalize());
+        return this.eye.intersectObjects(this.parts, false).length > 0;
+      })) this.clear = C.CARM_CLEAR_S;
+    }
+    this.setOpacity(this.clear > 0 ? C.CARM_CLEAR_OPACITY : 1);
+  }
+
+  setOpacity(o) {
+    for (const m of this.mats) if (m.opacity !== o) { m.opacity = o; m.transparent = o < 1; m.depthWrite = o === 1; m.needsUpdate = true; }
   }
 
   /** The held point now, in the sim world. */

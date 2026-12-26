@@ -39,7 +39,7 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
   - `src/mr/` holds all MR code. `config.js` = every MR constant. `settings.js` = localStorage `spine-mr-settings-v1`.
     `mr.js` = the MR mode (session, panel with RODS / BLOCK + PATIENT / NEEDLE pages, page tab, rod calibration).
     `block.js` = the block (sticker touches, stand side, shift, skin match, Quest anchor, outline; moves `simRoot`).
-    `carmgrab.js` (`new-ct/` only) = hold the C-arm model with the grip; LAYERS page and table are also `new-ct/` only so far.
+    `carmgrab.js` (`new-ct/` only) = hold the C-arm model with the grip, see-through when in the way; LAYERS page and table are also `new-ct/` only so far.
     `rodneedle.js` = the real rod drives the needle (smoothed pose, skin entry, depth, bone stop, leave skin, skin marker).
     `rodmath.js`, `blockmath.js` = pure maths, no three.js, with Node tests (`blockmath.js` also has the needle step rules).
   - `simRoot` (made in `src/main.js`) holds the patient, needle, pen and C-arm model: sim world -> room. Identity

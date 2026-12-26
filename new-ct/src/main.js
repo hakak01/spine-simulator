@@ -212,6 +212,7 @@ function goLevel(name) {
 }
 function toggleLive() {
   state.live = !state.live;
+  state.setupDirty = true;   // the LIVE button in the headset
   $('live').classList.toggle('on', state.live);
   if (state.live) { state.dirty = true; state.hq = false; }
   readout();
@@ -820,7 +821,7 @@ async function start() {
     state.shots = 0;
     readout();
     const xrCtx = {
-      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, toggleBones, setView, needle,
+      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, isLive: () => state.live, toggleBones, setView, needle,
       injectContrast, toggleHideContrast, clearContrast, pen,
       setProc, setRoute, contrastML, setCurved, setFlex, saveCArm, gotoSavedCArm, carm, setup, setRoot, setSide, setPlate, setTilt, setObl, setAlong, along, setupCentre, setupCheck,
       tray: new THREE.Vector3(0.38, TABLE_TOP + 0.03, MIDLINE_Z + 0.36),

@@ -133,7 +133,7 @@ class MRMode {
   sessionStart() {
     const { scene, xr } = this;
     this.saved = {
-      bg: scene.background, room: this.room.map((r) => r.visible), carm: this.carmModel.visible,
+      live: this.ctx.isLive(), bg: scene.background, room: this.room.map((r) => r.visible), carm: this.carmModel.visible,
       monPos: xr.monitor.position.clone(), monQuat: xr.monitor.quaternion.clone(), help: xr.helpPlane.material.map,
     };
     scene.background = null;                          // passthrough: the real room shows behind
@@ -147,6 +147,7 @@ class MRMode {
     this.panel.mesh.visible = true;
     this.setHelp(this.helpOn);
     xr.setExitLabel('EXIT MR');
+    if (!this.ctx.isLive()) this.ctx.toggleLive();    // MR starts with live X-ray: the picture always follows the C-arm and the needle
     this.calHand = settings.needleHand;
     this.placeIn = 8;                                 // wait until the headset pose is known, then place the screen
     this.block.sessionStart(this.renderer.xr.getSession());
@@ -166,7 +167,8 @@ class MRMode {
     scene.background = s.bg;
     this.room.forEach((r, i) => { scene.add(r); r.visible = s.room[i]; });
     this.carmModel.visible = s.carm;
-    this.carmGrab.held = null;
+    this.carmGrab.held = null; this.carmGrab.setOpacity(1);
+    if (this.ctx.isLive() !== s.live) this.ctx.toggleLive();
     xr.monitor.position.copy(s.monPos); xr.monitor.quaternion.copy(s.monQuat);   // VR keeps its own screen place
     xr.helpPlane.material.map = s.help; xr.helpPlane.material.needsUpdate = true;
     xr.helpPlane.visible = true;
@@ -727,6 +729,7 @@ class MRMode {
     if (touch !== !!this.stickerTouch) { this.stickerTouch = touch; this.applyView(); }   // the patient would cover the stickers
     this.updateMarkers();
     this.rodNeedle.update(dt, performance.now());      // after the block: the patient's place is current
+    this.carmGrab.fade(this.headPos(), dt);
     const now = performance.now();
     if (this.dirty && now - this.lastDraw > 100) this.drawPanel();
   }

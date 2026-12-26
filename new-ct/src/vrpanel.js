@@ -2,6 +2,8 @@
 // controller ray. Trigger clicks a button; hold the trigger on a slider and move to drag.
 import * as THREE from 'three';
 
+const GROW = 26;   // px: the button under the laser is drawn, and can be clicked, this much bigger on every side
+
 export class VRPanel {
   constructor(wPx, hPx, widthM) {
     this.w = wPx; this.h = hPx;
@@ -29,8 +31,16 @@ export class VRPanel {
 
   px(uv) { return { x: uv.x * this.w, y: (1 - uv.y) * this.h }; }
 
+  /** Where a button is now: bigger when the laser is on it (kept inside the panel). */
+  box(k) {
+    if (k.type !== 'button' || this.hover !== k.id) return k;
+    const x = Math.max(4, k.x - GROW), y = Math.max(4, k.y - GROW);
+    return { x, y, w: Math.min(this.w - 4, k.x + k.w + GROW) - x, h: Math.min(this.h - 4, k.y + k.h + GROW) - y };
+  }
+
   at(uv) {
-    const p = this.px(uv);
+    const p = this.px(uv), hot = this.widgets.find((k) => k.type === 'button' && k.id === this.hover && (!k.when || k.when())), b = hot && this.box(hot);
+    if (b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return hot;   // the big button lies on top
     return this.widgets.find((k) => (!k.when || k.when()) && p.x >= k.x && p.x <= k.x + k.w && p.y >= k.y - 6 && p.y <= k.y + k.h + 6) || null;
   }
 
@@ -47,19 +57,19 @@ export class VRPanel {
     g.beginPath(); g.roundRect(0, 0, W, H, 28); g.fill();
     g.fillStyle = '#9fe3ff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.fillText(this.title, 24, 48);
-    for (const k of this.widgets) {
+    for (const k of [...this.widgets].sort((a, b) => (a.id === this.hover) - (b.id === this.hover))) {   // the button under the laser is drawn last
       if (k.when && !k.when()) continue;
       const hot = this.hover === k.id;
       if (k.type === 'button') {
-        const on = k.isOn();
+        const on = k.isOn(), b = this.box(k);
         g.fillStyle = on ? '#1f6f3f' : hot ? '#46586c' : '#2a3542';
         g.strokeStyle = hot ? '#ffe066' : on ? '#2c9a57' : '#4a5a6c'; g.lineWidth = hot ? 5 : 3;
-        g.beginPath(); g.roundRect(k.x, k.y, k.w, k.h, 14); g.fill(); g.stroke();
-        let fs = Math.round(k.h * 0.42);
+        g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fill(); g.stroke();
+        let fs = Math.round(b.h * 0.42);
         g.fillStyle = '#fff'; g.font = `bold ${fs}px sans-serif`;
-        while (fs > 12 && g.measureText(k.label).width > k.w - 16) { fs -= 2; g.font = `bold ${fs}px sans-serif`; }
+        while (fs > 12 && g.measureText(k.label).width > b.w - 16) { fs -= 2; g.font = `bold ${fs}px sans-serif`; }
         g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(k.label, k.x + k.w / 2, k.y + k.h / 2 + 1);
+        g.fillText(k.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
       } else {
         const v = k.get(), f = (v - k.min) / (k.max - k.min);
         g.fillStyle = '#cfe8ff'; g.font = '26px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';

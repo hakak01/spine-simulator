@@ -332,6 +332,15 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
    first). C-arm controller: point at the model or touch it (the laser turns yellow) and hold grip. Detector or tube = swing (`beamAngles`,
    then `moveCArm`, so the same limits: oblique 95, tilt 45; within about 20 degrees of a lateral only the oblique changes). The C = slide
    (`panCArm`). A grip that misses it = next layer. The C is on the side away from the user (`fitCarm`). Screen behind the C (`monitorGap`).
+6. His notes, part A (done in `new-ct/` only, 26 Dec 2026): MR starts live (`isLive`, put back at exit) with a LIVE X-RAY button in the place
+   of the BLOCK button; `CarmGrab.fade()` = see-through C-arm while it is between the eyes and the needle or the picture; hollow hub in `drr.js`;
+   `VRPanel.box()` and `buttonBar` = the button under the laser grows. Test: `node tests/browser/mrscreen.cjs`.
+7. His notes, part B (plan, waits for his OK). Why the picture is lost: the screen is 80 cm behind the block, about 45 degrees above the
+   line of sight when he looks at the needle.
+   a. Screen lower and nearer, so picture and needle are seen together; help card off the screen.
+   b. 2 VIEWS button: saved C-arm position and lateral side by side, both live (drawn in turn, so no extra load). Lateral = saved centre and
+      tilt, oblique -90. The C-arm itself does not move.
+   c. One simple panel: a few big buttons for the injection (SHOT, LIVE, 2 VIEWS, SAVE VIEW, LAT); set-up buttons on a separate SETUP page.
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

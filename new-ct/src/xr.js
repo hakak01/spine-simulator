@@ -16,11 +16,13 @@ function buttonBar(defs, width, height) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
   const bar = { mesh, defs, hover: null, labels: {} };
-  const w = cv.width / defs.length;
+  const wide = (id) => (bar.hover === id ? 1.8 : 1), unit = () => cv.width / defs.reduce((s, d) => s + wide(d.id), 0);   // the button under the laser is wider
   bar.draw = () => {
     g.clearRect(0, 0, cv.width, cv.height);
-    defs.forEach((d, i) => {
-      const x = i * w + 8, y = 8, bw = w - 16, bh = cv.height - 16;
+    let x0 = 0;
+    defs.forEach((d) => {
+      const w = unit() * wide(d.id), x = x0 + 8, y = 8, bw = w - 16, bh = cv.height - 16;
+      x0 += w;
       g.fillStyle = bar.hover === d.id ? d.hot : d.bg;
       g.strokeStyle = '#ffffff'; g.lineWidth = bar.hover === d.id ? 8 : 3;
       g.beginPath(); g.roundRect(x, y, bw, bh, 22); g.fill(); g.stroke();
@@ -33,7 +35,7 @@ function buttonBar(defs, width, height) {
     });
     tex.needsUpdate = true;
   };
-  bar.at = (uv) => defs[Math.min(defs.length - 1, Math.floor(uv.x * defs.length))].id;
+  bar.at = (uv) => { let x = uv.x * cv.width; return (defs.find((d) => (x -= unit() * wide(d.id)) < 0) || defs[defs.length - 1]).id; };
   bar.draw();
   return bar;
 }
@@ -118,6 +120,8 @@ export async function setupXR(renderer, scene, ctx) {
   const PROCS = ['tfesi', 'caudal', 'impar'];
   panel.button('proc', 400, 8, 344, 52, '', () => ctx.setProc(PROCS[(PROCS.indexOf(ctx.setup.proc) + 1) % PROCS.length]));
   const procBtn = panel.widgets.find((k) => k.id === 'proc');
+  panel.button('live', 400, 8, 344, 52, 'LIVE X-RAY', () => ctx.toggleLive(), () => ctx.isLive());   // MR: in the place of the block button
+  panel.widgets.find((k) => k.id === 'live').when = mrOn;
   const tfOnly = () => ctx.setup.proc === 'tfesi';
   const imparOnly = () => ctx.setup.proc === 'impar';
   // ganglion impar route (same place as the root buttons, which are hidden then)

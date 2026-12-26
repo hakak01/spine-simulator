@@ -76,6 +76,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   const shots0 = await page.evaluate(() => window.sim.state.shots);
   await page.evaluate(() => tap('left', 'x-button')); await page.waitForTimeout(500);
   await page.evaluate(() => tap('left', 'y-button')); await page.waitForTimeout(500);
+  const live0 = await page.evaluate(() => window.sim.state.live);   // new-ct/: MR starts live
   await page.evaluate(() => tap('left', 'thumbstick')); await page.waitForTimeout(500);
   await page.evaluate(() => tap('left', 'squeeze')); await page.waitForTimeout(500);
   await page.evaluate(() => tap('right', 'trigger')); await page.waitForTimeout(500);
@@ -83,7 +84,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
     cread: document.getElementById('cread').textContent }));
   ok(r.shots === shots0 + 1, 'left X = SHOT');
   ok(r.obl === -90, 'left Y = AP/LAT');
-  ok(r.live === true, 'left stick click = LIVE');
+  ok(r.live === !live0, 'left stick click = LIVE on / off');
   ok(r.view === 1, 'left grip = next anatomy view');
   ok(/needle tip/.test(r.cread), 'right trigger = inject contrast (asks for the needle first)');
   await page.evaluate(() => { tap('left', 'thumbstick'); });
