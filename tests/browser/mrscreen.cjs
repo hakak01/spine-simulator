@@ -57,19 +57,25 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.evaluate(() => { const s = window.sim, t = s.setup.targetWorld(); window.__xrd.position.set(t.x, t.y + 0.3, t.z + 0.6); s.xr.monitor.position.set(t.x + 3, t.y + 0.5, t.z + 1); s.scene.updateMatrixWorld(true); });
   ok(await until(() => window.sim.mr.carmGrab.mats.every((m) => m.opacity === 1)), 'nothing hidden: the C-arm is solid again');
 
-  // the hub on the X-ray: mean darkness of its shadow, with and without the hub
-  for (const [name, obl, down] of [['side view', -90, 12], ['down the needle', 0, 12]]) {
-    const h = await page.evaluate(([obl, down]) => {
-      const s = window.sim, cv = document.getElementById('fluoro'), V = s.carm.iso.constructor;
+  // the hub on the X-ray: a faint ring looking down the needle (real pictures: about 10 % darker than beside it), never like metal
+  for (const [name, obl, lo, hi] of [['side view', -90, 0, 0.06], ['down the needle', 0, 0.05, 0.18]]) {
+    const h = await page.evaluate((obl) => {
+      const s = window.sim, cv = document.getElementById('fluoro'), V = s.carm.iso.constructor, g = cv.getContext('2d'), n = cv.width;
       if (s.state.live) s.toggleLive();
       s.needle.advance(100); s.setObl(obl);
-      const hub = s.needle.hub(new V()).addScaledVector(s.needle.d, -0.01);
-      s.carm.iso.copy(hub); s.carm.updateModel(); s.shot();       // hub in the middle of the picture
-      const g = cv.getContext('2d'), n = cv.width, mm = 2 * s.carm.detR * 1000 * s.carm.SOD / s.carm.SID / n;
-      const mean = (dx, dy, r) => { const q = Math.max(2, Math.round(r)), d = g.getImageData(n / 2 + dx / mm - q / 2, n / 2 + dy / mm - q / 2, q, q).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += d[i]; return t / (d.length / 4); };
-      return { wall: Math.min(mean(2.5, 0, 3), mean(-2.5, 0, 3), mean(0, 2.5, 3), mean(0, -2.5, 3)), beside: mean(9, 9, 6), png: cv.toDataURL() };
-    }, [obl, down]);
-    ok(h.wall < h.beside - 35, `${name}: the hub shows on the X-ray (hub ${h.wall.toFixed(0)}, beside it ${h.beside.toFixed(0)} of 255)`);
+      s.carm.iso.copy(s.needle.hub(new V()).addScaledVector(s.needle.d, -0.01)); s.carm.updateModel();       // hub in the middle of the picture
+      const px = () => { s.shot(); return g.getImageData(0, 0, n, n).data; }, a = px(), png = cv.toDataURL();
+      const segs = s.needle.segments(), far = s.needle.hub(new V()).addScaledVector(s.needle.d, -3);
+      s.needle.segments = () => segs; s.needle.hub = () => far.clone();      // the same picture with the hub far away
+      const b = px(); delete s.needle.segments; delete s.needle.hub;
+      const mm = 2 * s.carm.detR * 1000 * s.carm.SOD / s.carm.SID / n; let sa = 0, sb = 0;
+      for (let y = -4; y <= 4; y += mm) for (let x = -4; x <= 4; x += mm) {
+        const r = obl ? Math.abs(y) : Math.hypot(x, y); if (r < 2.5 || r > 3.1) continue;     // the hub wall
+        const i = (Math.round(n / 2 + y / mm) * n + Math.round(n / 2 + x / mm)) * 4; sa += a[i]; sb += b[i];
+      }
+      return { dark: 1 - sa / sb, png };
+    }, obl);
+    ok(h.dark > lo && h.dark < hi, `${name}: the hub wall is ${(h.dark * 100).toFixed(0)} % darker than without a hub`);
     if (process.env.OUT) fs.writeFileSync(path.join(process.env.OUT, `hub-${obl}.png`), Buffer.from(h.png.split(',')[1], 'base64'));
   }
   await page.evaluate(() => window.sim.mr.exit());

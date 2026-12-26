@@ -333,7 +333,8 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
    then `moveCArm`, so the same limits: oblique 95, tilt 45; within about 20 degrees of a lateral only the oblique changes). The C = slide
    (`panCArm`). A grip that misses it = next layer. The C is on the side away from the user (`fitCarm`). Screen behind the C (`monitorGap`).
 6. His notes, part A (done in `new-ct/` only, 26 Dec 2026): MR starts live (`isLive`, put back at exit) with a LIVE X-RAY button in the place
-   of the BLOCK button; `CarmGrab.fade()` = see-through C-arm while it is between the eyes and the needle or the picture; hollow hub in `drr.js`;
+   of the BLOCK button; `CarmGrab.fade()` = see-through C-arm while it is between the eyes and the needle or the picture; hollow hub in `drr.js`: faint, as in real
+   pictures (plastic hub = thin ring about 10 % darker, looking down the needle: Fig. 1B of doi 10.2147/JPR.S270450; BD 22 G hub = polypropylene);
    `VRPanel.box()` and `buttonBar` = the button under the laser grows. Test: `node tests/browser/mrscreen.cjs`.
 7. His notes, part B (plan, waits for his OK). Why the picture is lost: the screen is 80 cm behind the block, about 45 degrees above the
    line of sight when he looks at the needle.

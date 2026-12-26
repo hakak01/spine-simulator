@@ -109,8 +109,8 @@ void main() {
     float st = 0.0;
     for (int i = 0; i < NSEG; i++) { if (i >= nSegs) break; st += cylChord(src, d, nA[i], nB[i], nR); }
     sum += min(st * nMu, 170.0);                                    // steel shaft
-    // hollow hub, denser than real plastic so it is easy to see: a ring round the shaft when looking down the needle
-    sum += (cylChord(src, d, nHub, nHubEnd, 3.2) - cylChord(src, d, nHub, nHubEnd, 2.0)) * 8.0;
+    // hollow plastic hub: a faint ring round the shaft when looking down the needle, about 10 % darker, as measured in a real picture (SPEC.md 11, no. 6)
+    sum += (cylChord(src, d, nHub, nHubEnd, 3.2) - cylChord(src, d, nHub, nHubEnd, 2.4)) * 0.38;
   }
   outColor = pack(sum);  // water-equivalent path length, mm
 }`;
