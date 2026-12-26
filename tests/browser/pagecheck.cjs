@@ -54,7 +54,7 @@ const knee = JSON.stringify({
       await page.screenshot({ path: OUT + 'mr-tab.png' });
       const png = await page.evaluate(() => { const m = window.sim.mr; m.drawPanel(); return m.panel.cv.toDataURL(); });
       fs.writeFileSync(OUT + 'mr-panel.png', Buffer.from(png.split(',')[1], 'base64'));
-      const help = await page.evaluate(() => window.sim.mr.helpCv.toDataURL());
+      const help = await page.evaluate(() => { const m = window.sim.mr; if (m.helpCv) return m.helpCv.toDataURL(); m.page = 'help'; m.drawPanel(); return m.panel.cv.toDataURL(); });
       fs.writeFileSync(OUT + 'mr-help.png', Buffer.from(help.split(',')[1], 'base64'));
     }
     console.log(name, 'console errors/warnings:', errs.length ? errs : 'none');

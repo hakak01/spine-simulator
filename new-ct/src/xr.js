@@ -97,14 +97,14 @@ export async function setupXR(renderer, scene, ctx) {
   wristBar.mesh.position.set(0, 0.035, 0.03);
   wristBar.mesh.rotation.x = -Math.PI / 3;
   const bars = [monBar, wristBar];
-  let exitArmed = 0, exitLabel = null;
+  let exitArmed = 0;
   function press(id) {
     if (id === 'exit') {
       const now = performance.now();
       if (now - exitArmed < 4000) { const s = renderer.xr.getSession(); if (s) s.end(); return; }
       exitArmed = now;
       bars.forEach((b) => { b.labels.exit = 'PRESS AGAIN'; b.draw(); });
-      setTimeout(() => { bars.forEach((b) => { b.labels.exit = exitLabel; b.draw(); }); }, 4000);
+      setTimeout(() => { bars.forEach((b) => { b.labels.exit = null; b.draw(); }); }, 4000);
     } else if (id === 'erase') {
       pen.clearInk();
     } else if (id === 'curve') {
@@ -120,8 +120,6 @@ export async function setupXR(renderer, scene, ctx) {
   const PROCS = ['tfesi', 'caudal', 'impar'];
   panel.button('proc', 400, 8, 344, 52, '', () => ctx.setProc(PROCS[(PROCS.indexOf(ctx.setup.proc) + 1) % PROCS.length]));
   const procBtn = panel.widgets.find((k) => k.id === 'proc');
-  panel.button('live', 400, 8, 344, 52, 'LIVE X-RAY', () => ctx.toggleLive(), () => ctx.isLive());   // MR: in the place of the block button
-  panel.widgets.find((k) => k.id === 'live').when = mrOn;
   const tfOnly = () => ctx.setup.proc === 'tfesi';
   const imparOnly = () => ctx.setup.proc === 'impar';
   // ganglion impar route (same place as the root buttons, which are hidden then)
@@ -447,12 +445,11 @@ export async function setupXR(renderer, scene, ctx) {
     }
   }
 
-  const setupChanged = (lines) => { panel.lines = lines; redrawPanel(); };
+  const setupChanged = (lines) => { panel.lines = lines; if (!mrOn()) redrawPanel(); };   // MR shows these lines on its own panel
   const curvedChanged = () => { bars.forEach((b) => { b.labels.curve = needle.curved ? 'BENT TIP: ON' : null; b.draw(); }); };
   const savedChanged = (t) => { savedTxt = t; redrawPanel(); };
   const procChanged = () => redrawPanel();
   const addPanel = (p, redraw) => panels.push({ p, redraw });
-  const setExitLabel = (t) => { exitLabel = t; bars.forEach((b) => { b.labels.exit = t; b.draw(); }); };
   return { update, buzz, say, setupChanged, curvedChanged, savedChanged, procChanged, onImage: () => { tex.needsUpdate = true; }, monitor, monBar, wristBar, panel,
-    helpPlane, addPanel, setExitLabel };
+    helpPlane, addPanel, parts: { bezel, screen, msg } };
 }

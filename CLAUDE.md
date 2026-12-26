@@ -38,6 +38,7 @@ Status is in `PROGRESS.md`. The MR plan is in `SPEC.md` (find sections with `gre
 - Mixed reality (MR) mode for TFESI (Quest 3 passthrough): plan in `SPEC.md`, status in `PROGRESS.md`.
   - `src/mr/` holds all MR code. `config.js` = every MR constant. `settings.js` = localStorage `spine-mr-settings-v1`.
     `mr.js` = the MR mode (session, panel with RODS / BLOCK + PATIENT / NEEDLE pages, page tab, rod calibration).
+    In `new-ct/`: one panel (INJECT, C-ARM, LAYERS, SET-UP, HELP) and 2 VIEWS (`layout`, `buildPanel`; pictures drawn in `main.js` `drawView`).
     `block.js` = the block (sticker touches, stand side, shift, skin match, Quest anchor, outline; moves `simRoot`).
     `carmgrab.js` (`new-ct/` only) = hold the C-arm model with the grip, see-through when in the way; LAYERS page and table are also `new-ct/` only so far.
     `rodneedle.js` = the real rod drives the needle (smoothed pose, skin entry, depth, bone stop, leave skin, skin marker).

@@ -19,7 +19,11 @@ export class VRPanel {
     this.lines = [];
     this.title = '';
     this.textTop = 0;
+    this.textPx = 24;
   }
+
+  /** Small grey heading over a row of buttons (y = its baseline). Not clickable. */
+  heading(id, x, y, label) { this.widgets.push({ type: 'heading', id, x, y, w: -1, h: 0, label }); }
 
   button(id, x, y, w, h, label, onClick, isOn = () => false) {
     this.widgets.push({ type: 'button', id, x, y, w, h, label, onClick, isOn });
@@ -60,10 +64,13 @@ export class VRPanel {
     for (const k of [...this.widgets].sort((a, b) => (a.id === this.hover) - (b.id === this.hover))) {   // the button under the laser is drawn last
       if (k.when && !k.when()) continue;
       const hot = this.hover === k.id;
-      if (k.type === 'button') {
+      if (k.type === 'heading') {
+        g.fillStyle = '#8fa1b3'; g.font = 'bold 21px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.fillText(k.label, k.x, k.y);
+      } else if (k.type === 'button') {
         const on = k.isOn(), b = this.box(k);
-        g.fillStyle = on ? '#1f6f3f' : hot ? '#46586c' : '#2a3542';
-        g.strokeStyle = hot ? '#ffe066' : on ? '#2c9a57' : '#4a5a6c'; g.lineWidth = hot ? 5 : 3;
+        g.fillStyle = on ? k.onTint || '#1f6f3f' : k.tint || (hot ? '#46586c' : '#2a3542');   // tint, onTint: own colours (MR panel)
+        g.strokeStyle = hot ? '#ffe066' : on ? (k.onTint ? '#5b9bd8' : '#2c9a57') : '#4a5a6c'; g.lineWidth = hot ? 5 : 3;
         g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 14); g.fill(); g.stroke();
         let fs = Math.round(b.h * 0.42);
         g.fillStyle = '#fff'; g.font = `bold ${fs}px sans-serif`;
@@ -85,16 +92,17 @@ export class VRPanel {
     }
     // checklist / feedback text
     let y = this.textTop;
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '24px sans-serif';
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `${this.textPx}px sans-serif`;
+    const lh = this.textPx * 1.25;
     for (const l of this.lines) {
       g.fillStyle = l.ok === true ? '#6fdc8c' : l.ok === false ? '#ffb36b' : '#cfe8ff';
       const words = `${l.ok === true ? '✓ ' : l.ok === false ? '✗ ' : '• '}${l.text}`.split(' ');
       let line = '';
       for (const w of words) {
         const t = line ? `${line} ${w}` : w;
-        if (g.measureText(t).width > W - 48) { g.fillText(line, 24, y); y += 30; line = `   ${w}`; } else line = t;
+        if (g.measureText(t).width > W - 48) { g.fillText(line, 24, y); y += lh; line = `   ${w}`; } else line = t;
       }
-      g.fillText(line, 24, y); y += 36;
+      g.fillText(line, 24, y); y += lh * 1.2;
       if (y > H - 10) break;
     }
     this.tex.needsUpdate = true;

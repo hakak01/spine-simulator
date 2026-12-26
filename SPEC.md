@@ -336,12 +336,13 @@ ROD = { hasTip, tipM[3], hasAxis, axis[3], tipRmsMM, swingDeg, tipSamples,
    of the BLOCK button; `CarmGrab.fade()` = see-through C-arm while it is between the eyes and the needle or the picture; hollow hub in `drr.js`: faint, as in real
    pictures (plastic hub = thin ring about 10 % darker, looking down the needle: Fig. 1B of doi 10.2147/JPR.S270450; BD 22 G hub = polypropylene);
    `VRPanel.box()` and `buttonBar` = the button under the laser grows. Test: `node tests/browser/mrscreen.cjs`.
-7. His notes, part B (plan, waits for his OK). Why the picture is lost: the screen is 80 cm behind the block, about 45 degrees above the
-   line of sight when he looks at the needle.
-   a. Screen lower and nearer, so picture and needle are seen together; help card off the screen.
-   b. 2 VIEWS button: saved C-arm position and lateral side by side, both live (drawn in turn, so no extra load). Lateral = saved centre and
-      tilt, oblique -90. The C-arm itself does not move.
-   c. One simple panel: a few big buttons for the injection (SHOT, LIVE, 2 VIEWS, SAVE VIEW, LAT); set-up buttons on a separate SETUP page.
+7. His notes, part B (done in `new-ct/` only, 26 Dec 2026). The picture was lost because the screen was 80 cm behind the block.
+   a. `layout()` in `mr.js`: picture 42 cm, 35 cm from the block centre, its centre 33 cm above the block top: 20-47 degrees above the line of
+      sight when he looks at the needle (the Quest 3 shows about 48 up). VR keeps its own screen, set-up panel, help card and buttons.
+   b. 2 VIEWS: `setTwo`, `drawView` in `main.js`: saved C-arm position and its lateral (oblique -90, same centre and tilt), drawn in turn, so one
+      picture per frame. The C-arm does not move; when it is moved, one view comes back. Nothing saved yet: it saves the position of now.
+   c. One panel on the C-arm hand's side, pages INJECT (main), C-ARM, LAYERS, SET-UP (1 RODS, 2 BLOCK + PATIENT, 3 NEEDLE), HELP. It opens on
+      INJECT when rod and block are calibrated. No wrist buttons, no separate set-up panel, no help card in MR.
 
 End of every session: update PROGRESS.md, SPEC.md, CLAUDE.md (short notes on
 new files), the "Mixed reality (MR)" section of README.md, run the tests,

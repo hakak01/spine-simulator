@@ -20,15 +20,19 @@ export const GHOST_SKIN_OPACITY = 0.25;                  // GHOST: skin at 25 % 
 // The screen starts just beyond the far side of the block, in the line of sight, facing the user.
 export const BLOCK_HALF_WIDTH_M = 0.15;                  // block centre to its far edge (30 cm wide block)
 export const MONITOR_BEYOND_FAR_EDGE_M = 0.2;            // screen this far beyond the far edge (horizontal)
-export const MONITOR_BEYOND_CARM_M = 0.65;               // ... with the C-arm model shown: behind the C (it reaches 0.6-0.73 m)
-export const MONITOR_SCREEN_ABOVE_TOP_M = 0.45;          // screen centre this high above the block top / skin
+export const PICTURE_M = 0.42;                           // side of the X-ray picture in MR
+export const VIEW2_X_M = 0.42;                           // the second picture (2 VIEWS: lateral), beside the first, on the needle hand's side
+export const VIEW2_Z_M = 0.07;
+export const VIEW2_TURN_RAD = 0.35;                      // ... turned toward the user
+export const MONITOR_SCREEN_ABOVE_TOP_M = 0.33;          // screen centre this high above the block top / skin
 export const MONITOR_SCREEN_Y_IN_GROUP_M = 0.03;         // the screen centre sits this high in the monitor group (src/xr.js)
 
-// ---------- MR panel (right of the C-arm screen) ----------
-export const MR_PANEL_PX = [768, 1300];                  // canvas size
-export const MR_PANEL_WIDTH_M = 0.4;
-export const MR_PANEL_POS = [0.5, -0.17, 0.04];          // in the monitor group (mirror of the setup panel)
-export const MR_PANEL_TURN_RAD = -0.35;
+// ---------- MR panel (beside the picture, on the C-arm hand's side) ----------
+export const MR_PANEL_PX = [900, 1000];                  // canvas size
+export const MR_PANEL_WIDTH_M = 0.46;
+export const MR_PANEL_X_M = 0.44;                        // from the picture centre, in the monitor group
+export const MR_PANEL_Z_M = 0.11;
+export const MR_PANEL_TURN_RAD = 0.5;
 
 // ---------- controllers ----------
 // Quest gamepad: [0] trigger, [1] grip, [3] stick click, [4] A/X, [5] B/Y; axes[2], axes[3] = stick
@@ -40,7 +44,7 @@ export const CARM_MOVE_M_PER_S = 0.08;                   // C-arm controller tri
 // holding the C-arm model with the grip (carmgrab.js)
 export const CARM_GRAB_REACH_M = 2;                      // the laser holds it up to this far away
 export const CARM_GRAB_BACK_M = 0.1;                     // the laser starts this far behind the controller: a hand ON the C-arm holds it too
-export const CARM_CLEAR_OPACITY = 0.15;                  // the C-arm is see-through while it hides the needle or the X-ray screen
+export const CARM_CLEAR_OPACITY = 0.07;                  // the C-arm is see-through while it hides the needle or the X-ray screen
 export const CARM_CLEAR_S = 0.5;                         // ... and this long after
 export const CARM_GRAB_TILT_MIN_SIDE = 0.35;             // within about 20 degrees of a lateral the hand only changes the oblique
 

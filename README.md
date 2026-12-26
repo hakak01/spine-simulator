@@ -96,6 +96,7 @@ For TFESI only, on a Meta Quest 3 (Quest Browser). You see your real room (passt
 **Start:** open the page in the Quest Browser and press "ENTER MR" (next to "Enter VR"). The MR tab on the page has the same settings as the headset, plus "Export / Import MR settings" (a JSON file). Phone and VR mode are unchanged. Settings are kept in this browser (`spine-mr-settings-v1`).
 
 **In the headset:**
+- Test page (`new-ct/`) only: one panel beside the picture (INJECT, C-ARM, LAYERS, SET-UP, HELP), live X-ray from the start, and 2 VIEWS = saved view and lateral side by side. The lines below about the MR panel's place, the wrist buttons and the help card are for the live version.
 - The C-arm screen starts beyond the far side of the block (before the block is calibrated: beyond the patient), in front of you. Point at it and hold grip to move it. The MR panel is on its right, the C-arm setup panel on its left. EXIT MR: under the screen, on the wrist, or on the MR panel (press twice).
 - Patient view: HIDDEN (default), GHOST (skin 25 % + bones) or SOLID. Virtual pictures cover the real view, so a solid patient would hide your hand and the rod.
 - "NEEDLE: RIGHT / LEFT HAND": the controller with the rod. The other controller works the C-arm.

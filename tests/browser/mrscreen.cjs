@@ -25,7 +25,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   const until = (f, a) => page.waitForFunction(f, a, { timeout: 15000 }).then(() => true, () => false);
   await page.evaluate(() => { for (const h of ['left', 'right']) { const c = window.__xrd.controllers[h]; c.position.set(0, 1, 1); c.quaternion.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); } window.sim.mr.enter(); });
   await until(() => window.sim.mr.on && window.sim.mr.placeIn === 0);
-  ok(await page.evaluate(() => window.sim.state.live && window.sim.xr.panel.widgets.find((k) => k.id === 'live').when()), 'MR starts with live X-ray, LIVE button on the C-ARM SETUP panel');
+  ok(await page.evaluate(() => window.sim.state.live && window.sim.mr.panel.widgets.find((k) => k.id === 'live').isOn()), 'MR starts with live X-ray');
 
   // laser on a button of the MR panel: it grows, and its new edge can be clicked too
   await page.evaluate(() => {
@@ -40,10 +40,40 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     const P = window.sim.mr.panel, k = P.widgets.find((w) => w.id === 'pg_view'), b = P.box(k), uv = (x, y) => ({ x: x / P.w, y: 1 - y / P.h });
     return { k: [k.w, k.h], b: [b.w, b.h], edge: P.at(uv(k.x - 20, k.y + 20)).id, next: P.at(uv(k.x - 40, k.y + 20)).id };
   });
-  ok(r.b[0] > r.k[0] + 20 && r.b[1] > r.k[1] + 40 && r.edge === 'pg_view' && r.next === 'pg_needle', `the button grows from ${r.k} to ${r.b} px, its edge clicks it, the next button still works`);
+  ok(r.b[0] > r.k[0] + 20 && r.b[1] > r.k[1] + 30 && r.edge === 'pg_view' && r.next === 'pg_carm', `the button grows from ${r.k.map(Math.round)} to ${r.b.map(Math.round)} px, its edge clicks it, the next button still works`);
   await page.evaluate(() => { const c = window.__xrd.controllers.left; c.updateButtonValue('trigger', 1); setTimeout(() => c.updateButtonValue('trigger', 0), 200); });
   ok(await until(() => window.sim.mr.page === 'view'), 'trigger presses the big button');
   await page.evaluate(() => { const c = window.__xrd.controllers.left; c.position.set(0, 1, 1); c.quaternion.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); });
+
+  // 2 VIEWS: the saved view and its lateral, both live; the C-arm stays; moving it goes back to one view
+  const press = (id) => page.evaluate((i) => { const w = window.sim.mr.panel.widgets.find((k) => k.id === i); w.onClick(); }, id);
+  await page.evaluate(() => { const m = window.sim.mr; m.page = 'inject'; window.sim.setObl(25); window.sim.setTilt(5); });
+  await press('save');
+  await page.evaluate(() => { window.sim.setObl(0); window.sim.setTilt(0); window.__s0 = window.sim.mr.ctx.two.stamp; });
+  await press('two');
+  ok(await until(() => window.sim.mr.ctx.two.stamp >= window.__s0 + 2), '2 VIEWS: both pictures drawn');
+  const sum = () => window.sim.mr.ctx.two.cv.map((c) => { const d = c.getContext('2d').getImageData(0, 60, 512, 390).data; let t = 0; for (let i = 0; i < d.length; i += 40) t = (t * 31 + d[i]) % 1000003; return t; });
+  const t1 = await page.evaluate(sum);
+  let v = await page.evaluate(() => { const s = window.sim, m = s.mr; return { obl: s.carm.obl, tilt: s.carm.tilt, shown: !!m.view2.parent, map: m.xr.parts.screen.material.map === m.twoTex[0], px: m.panel.mesh.position.x, vx: m.view2.position.x }; });
+  ok(t1[0] !== t1[1] && v.obl === 0 && v.tilt === 0 && v.shown && v.map && v.px < 0 && v.vx > 0, 'the saved picture and the lateral are shown side by side, the C-arm has not moved');
+  await page.evaluate(() => { const s = window.sim, t = s.setup.targetWorld(), T = s.needle.tissue, p = t.clone(); while (T.inBody(p)) p.y += 0.001; s.mr.rodNeedle.update = () => {}; s.needle.place(p, t.clone().set(0, -1, 0)); s.needle.advance(35); });
+  ok(await until(([a, f]) => { const b = new Function(`return (${f})()`)(); return b[0] !== a[0] && b[1] !== a[1]; }, [t1, sum.toString()]), 'the needle moves: both pictures follow');
+  // eyes over the near edge of the block, looking at the needle: is the picture inside the view of the Quest 3 (about 48 degrees up)?
+  v = await page.evaluate(async () => {
+    const s = window.sim, m = s.mr, V = s.carm.iso.constructor, at = s.needle.E.clone(), eye = at.clone().add(new V(0, 0.65, 0.45)), d = window.__xrd;
+    s.simRoot.localToWorld(at); d.position.set(...eye.toArray()); d.quaternion.set(-Math.sin(0.45), 0, 0, Math.cos(0.45)); m.setPatientView('ghost'); m.placeIn = 3;
+    await new Promise((r) => setTimeout(r, 1500));
+    const y = 0.03, look = at.clone().sub(eye), ang = (dy) => m.xr.monitor.localToWorld(new V(0, y + dy, 0)).sub(eye).angleTo(look) * 180 / Math.PI;
+    return { low: ang(-0.21), top: ang(0.21) };
+  });
+  ok(v.low < 30 && v.top < 48, `looking at the needle, the picture is ${v.low.toFixed(0)}-${v.top.toFixed(0)} degrees above it: seen together`);
+  if (process.env.OUT) {
+    await page.screenshot({ path: path.join(process.env.OUT, 'mr-two.png') });
+    for (const p of ['inject', 'carm', 'view', 'rod', 'block', 'needle', 'help']) fs.writeFileSync(path.join(process.env.OUT, `p-${p}.png`), Buffer.from((await page.evaluate((q) => { const m = window.sim.mr; m.page = q; m.drawPanel(); return m.panel.cv.toDataURL(); }, p)).split(',')[1], 'base64'));
+  }
+  await page.evaluate(() => { window.sim.moveCArm(5, 0); });
+  ok(await page.evaluate(() => !window.sim.mr.ctx.two.on && !window.sim.mr.view2.parent && window.sim.mr.xr.parts.screen.material.map === window.sim.mr.oneTex), 'the C-arm moves: back to one view');
+  await page.evaluate(() => window.sim.needle.remove());
 
   // the C-arm between the eyes and the needle
   const opacity = () => window.sim.mr.carmGrab.mats.map((m) => m.opacity);
@@ -81,6 +111,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.evaluate(() => window.sim.mr.exit());
   await until(() => !window.sim.mr.on);
   ok(await page.evaluate(() => !window.sim.state.live && window.sim.mr.carmGrab.mats.every((m) => m.opacity === 1 && !m.transparent)), 'after MR: live off as before, C-arm solid');
+  ok(await page.evaluate(() => { const x = window.sim.xr, s = x.parts.screen; return s.scale.x === 1 && [x.panel, x.monBar].every((p) => p.mesh.parent === x.monitor) && x.helpPlane.parent === x.monitor && !window.sim.mr.panel.mesh.parent; }), 'after MR: the VR screen, set-up panel, buttons and help card are back');
   ok(!errs.length, `console errors: ${errs.join(' | ') || 'none'}`);
   await browser.close();
 })();

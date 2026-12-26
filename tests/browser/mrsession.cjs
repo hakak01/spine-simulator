@@ -63,14 +63,15 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   r = await step('in MR', () => {
     const s = window.sim, mr = s.mr, xr = s.renderer.xr;
     return { presenting: xr.isPresenting, mode: xr.getSession() && xr.getSession().environmentBlendMode, active: mr.active(), bg: s.scene.background,
-      panelOn: !!mr.panel.mesh.parent, mon: mr.xr.monitor.position.toArray().map((v) => +v.toFixed(2)), help: mr.xr.helpPlane.material.map === mr.helpTex,
-      patient: mr.soft.patient.visible, wristOn: mr.xr.wristBar.mesh.parent && mr.ctrl.find((c) => c.g === mr.xr.wristBar.mesh.parent).source.handedness };
+      panelOn: !!mr.panel.mesh.parent, mon: mr.xr.monitor.position.toArray().map((v) => +v.toFixed(2)), help: mr.view2 ? !mr.xr.helpPlane.parent && !mr.xr.panel.mesh.parent : mr.xr.helpPlane.material.map === mr.helpTex,
+      patient: mr.soft.patient.visible, wristOn: mr.view2 ? (mr.xr.wristBar.mesh.parent ? 'shown' : 'one panel') : mr.xr.wristBar.mesh.parent && mr.ctrl.find((c) => c.g === mr.xr.wristBar.mesh.parent).source.handedness };
   });
   ok(r.presenting && r.mode === 'alpha-blend' && r.active, `immersive-ar session started (blend ${r.mode})`);
   ok(r.bg === null && r.panelOn && r.help, 'transparent background, MR panel and MR help card shown');
   ok(r.patient === false, 'patient HIDDEN by default');
   ok(r.mon[2] < -0.5 && r.mon[1] > 1.2, `C-arm screen placed beyond the target (${r.mon})`);
-  ok(r.wristOn === 'left', 'wrist buttons on the C-arm controller (left)');
+  const ONE = r.wristOn === 'one panel';   // new-ct/: one panel beside the picture, no wrist buttons
+  ok(ONE || r.wristOn === 'left', ONE ? 'one panel: no wrist buttons, no set-up panel, no help card' : 'wrist buttons on the C-arm controller (left)');
 
   // C-arm controller (left): X shot, Y AP/LAT, stick click live, grip view. Needle controller (right): trigger inject
   const shots0 = await page.evaluate(() => window.sim.state.shots);
@@ -238,7 +239,7 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   ok(Math.abs(r.target[0] - CEN[0]) < 0.001 && Math.abs(r.target[2] - CEN[2]) < 0.001, `patient placed: foramen under the block centre (${r.target.map((x) => x.toFixed(3))})`);
   ok(Math.abs(r.skin[1] - 0.85) < 0.002, `skin over the foramen at the foam top (y ${r.skin[1].toFixed(4)})`);
   ok(r.head[0] < -0.29, 'the patient\'s head lies toward stickers 1-2');
-  ok(r.mon[2] < -0.75 && r.mon[1] > 1.2 && r.mon[1] < 1.35, `C-arm screen beyond the far side of the block (${r.mon.map((x) => x.toFixed(2))})`);
+  ok(r.mon[2] < -0.75 && r.mon[1] > (ONE ? 1.1 : 1.2) && r.mon[1] < (ONE ? 1.2 : 1.35), `C-arm screen beyond the far side of the block (${r.mon.map((x) => x.toFixed(2))})`);
   ok(r.outline, 'block outline shown in the room');
   await page.waitForTimeout(600);
   r = await step('anchor', () => { const b = JSON.parse(localStorage.getItem('spine-mr-settings-v1')).block; return { id: b.anchorId, rel: b.relHas, state: window.sim.mr.block.anchorState }; });
@@ -569,8 +570,8 @@ window.tap = (hand, id) => { const c = window.__xrd.controllers[hand]; c.updateB
   await page.evaluate(() => window.sim.mr.setNeedleHand('left'));
   const s1 = await page.evaluate(() => window.sim.state.shots);
   await page.evaluate(() => tap('right', 'a-button')); await page.waitForTimeout(500);
-  r = await step('swapped', () => ({ shots: window.sim.state.shots, wrist: window.sim.mr.ctrl.find((c) => c.g === window.sim.mr.xr.wristBar.mesh.parent).source.handedness }));
-  ok(r.shots === s1 + 1 && r.wrist === 'right', 'needle LEFT: right A = SHOT, wrist buttons on the right controller');
+  r = await step('swapped', () => ({ shots: window.sim.state.shots, panelX: window.sim.mr.panel.mesh.position.x, wrist: (window.sim.mr.ctrl.find((c) => c.g === window.sim.mr.xr.wristBar.mesh.parent) || { source: {} }).source.handedness }));
+  ok(r.shots === s1 + 1 && (ONE ? r.panelX > 0 : r.wrist === 'right'), `needle LEFT: right A = SHOT, ${ONE ? 'the panel' : 'wrist buttons'} on the right`);
 
   // ---------- exit ----------
   await page.evaluate(() => window.sim.mr.exit());

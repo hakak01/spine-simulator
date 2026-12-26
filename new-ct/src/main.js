@@ -79,7 +79,6 @@ simRoot.add(carm.model);
 const state = { answer: true, lastLive: 0, k: 0.012, shots: 0, liveSec: 0, live: false, bones: false, preset: 'AP', level: 'L4-5', dirty: false, lastMove: 0, hq: true };
 let drr, volToWorld, worldToVol, levels = {}, xr = null, mr = null, needle = null, skinMesh = null, contrast = null, pen = null, setup = null;
 const fcanvas = $('fluoro');
-const fctx = fcanvas.getContext('2d');
 const off = document.createElement('canvas');
 
 function setCamera() {
@@ -98,7 +97,30 @@ function volFrame() {
   };
 }
 
+// 2 VIEWS (MR): the saved C-arm position and its lateral side by side, drawn in turn (one picture per frame); the C-arm does not move
+const two = { on: false, i: 0, todo: 0, stamp: 0, cv: [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: fcanvas.width, height: fcanvas.height })) };
+function drawView(i, size, step) {
+  const { obl, tilt } = carm, iso = carm.iso.clone();
+  carm.obl = i ? -90 : savedCArm.obl; carm.tilt = savedCArm.tilt; carm.iso.fromArray(savedCArm.iso);
+  drawImage(size, step, two.cv[i], i ? '' : 'SAVED · ');
+  carm.obl = obl; carm.tilt = tilt; carm.iso.copy(iso);
+  two.stamp++;
+}
+function setTwo(on) {
+  if (on && !savedCArm) saveCArm();
+  if (on === two.on) return;
+  two.on = on; two.todo = 0;
+  if (mr) mr.twoChanged(on);
+  makeImage(512, 0.75);
+}
 function makeImage(size, step) {
+  if (!two.on) drawImage(size, step, fcanvas);
+  else if (size < 512) drawView(two.i ^= 1, size, step);   // live: in turn
+  else two.todo = 2;                                       // sharp: this frame and the next (see tick)
+}
+
+function drawImage(size, step, cv, title = '') {
+  const fctx = cv.getContext('2d');
   if (contrast) drr.setContrast(contrast);
   const mk = pen && pen.xray();
   drr.setMarker(mk ? { a: mk.a.applyMatrix4(worldToVol), b: mk.b.applyMatrix4(worldToVol) } : null);
@@ -114,13 +136,13 @@ function makeImage(size, step) {
   off.width = size; off.height = size;
   off.getContext('2d').putImageData(img, 0, 0);
   fctx.imageSmoothingEnabled = true;
-  fctx.drawImage(off, 0, 0, fcanvas.width, fcanvas.height);
+  fctx.drawImage(off, 0, 0, cv.width, cv.height);
   fctx.font = '600 17px system-ui, sans-serif';
   fctx.fillStyle = '#9fe3ff';
-  fctx.fillText(carm.label(), 12, 24);
+  fctx.fillText(title + carm.label(), 12, 24);
   fctx.textAlign = 'right';
-  fctx.fillText(state.live ? 'LIVE' : `#${state.shots}`, fcanvas.width - 12, 24);
-  fctx.fillText(carm.flip ? 'flipped' : '', fcanvas.width - 12, fcanvas.height - 12);
+  fctx.fillText(state.live ? 'LIVE' : `#${state.shots}`, cv.width - 12, 24);
+  fctx.fillText(carm.flip ? 'flipped' : '', cv.width - 12, cv.height - 12);
   fctx.textAlign = 'left';
   if (contrast) {
     let t = '';
@@ -131,7 +153,7 @@ function makeImage(size, step) {
       t = `${P.name} ${P.ok ? '✓' : '✗'}`;
     }
     fctx.fillStyle = contrast.anim ? '#ffd27a' : '#9fe3ff';
-    fctx.fillText(t, 12, fcanvas.height - 14);
+    fctx.fillText(t, 12, cv.height - 14);
   }
   if (xr) xr.onImage();
 }
@@ -144,6 +166,7 @@ function shot() {
 
 // ---------- C-arm movement ----------
 function changed() {
+  if (two.on) setTwo(false);   // the C-arm moves: back to its own picture
   carm.updateModel();
   state.setupDirty = true;
   state.lastMove = performance.now();
@@ -184,6 +207,7 @@ function saveCArm() {
   savedCArm = { obl: carm.obl, tilt: carm.tilt, iso: carm.iso.toArray() };
   try { localStorage.setItem('savedCArm-newct', JSON.stringify(savedCArm)); } catch (e) { /* ignore */ }
   savedRefresh();
+  if (two.on) makeImage(512, 0.75);
   $('readout').textContent = `C-arm position saved: ${savedLabel()}`;
 }
 function gotoSavedCArm() {
@@ -738,6 +762,7 @@ function tick() {
     else if (!state.hq && now - state.lastMove > 350) { makeImage(512, 0.75); state.hq = true; }
     if (Math.round(state.liveSec * 10) % 5 === 0) readout();
   }
+  if (two.on && two.todo && !(state.live && state.dirty)) drawView(--two.todo, 512, 0.75);
   if (!renderer.xr.isPresenting) controls.update();
   renderer.render(scene, camera);
 }
@@ -821,7 +846,7 @@ async function start() {
     state.shots = 0;
     readout();
     const xrCtx = {
-      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, isLive: () => state.live, toggleBones, setView, needle,
+      canvas: fcanvas, shot, moveCArm, panCArm, toggleLive, isLive: () => state.live, two, setTwo, savedLabel, contrastHidden: () => !!contrast && contrast.hidden, toggleBones, setView, needle,
       injectContrast, toggleHideContrast, clearContrast, pen,
       setProc, setRoute, contrastML, setCurved, setFlex, saveCArm, gotoSavedCArm, carm, setup, setRoot, setSide, setPlate, setTilt, setObl, setAlong, along, setupCentre, setupCheck,
       tray: new THREE.Vector3(0.38, TABLE_TOP + 0.03, MIDLINE_Z + 0.36),

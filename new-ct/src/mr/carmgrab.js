@@ -54,7 +54,9 @@ export class CarmGrab {
     if (head && carmModel.visible && this.wait <= 0) {
       this.wait = 0.1;
       const pts = needle.model.visible ? [hubG, tip].map((m) => m.getWorldPosition(new THREE.Vector3())) : [];
-      for (const [x, y] of [[0, 0], [-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) pts.push(xr.monitor.localToWorld(new THREE.Vector3(x, y + C.MONITOR_SCREEN_Y_IN_GROUP_M, 0)));
+      const k = C.PICTURE_M * 0.45, pics = [[xr.monitor, C.MONITOR_SCREEN_Y_IN_GROUP_M]];
+      if (this.mr.view2.parent) pics.push([this.mr.view2, 0]);
+      for (const [m, dy] of pics) for (const [x, y] of [[0, 0], [-k, -k], [k, -k], [-k, k], [k, k]]) pts.push(m.localToWorld(new THREE.Vector3(x, y + dy, 0)));
       if (pts.some((p) => {
         this.eye.far = p.distanceTo(head);
         this.eye.set(head, p.sub(head).normalize());
