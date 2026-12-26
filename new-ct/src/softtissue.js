@@ -6,10 +6,10 @@ import * as THREE from 'three';
 
 export const VIEWS = [
   { name: 'Skin', skin: 1, show: [] },
-  { name: 'Fascia', skin: 0.1, show: ['fascia', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
-  { name: 'Muscles', skin: 0.1, show: ['erector', 'ligament', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
-  { name: 'Nerves + vessels', skin: 0.1, show: ['sac', 'ligament', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
-  { name: 'Ligaments', skin: 0.1, bone: 0.35, show: ['flavum', 'capsule', 'cartilage', 'ligament', 'sac', 'roots', 'ganglia', 'discs', 'bone'] },
+  { name: 'Fascia', skin: 0.1, show: ['fascia', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Muscles', skin: 0.1, show: ['erector', 'psoas', 'gluteal', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Nerves + vessels', skin: 0.1, show: ['sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'rectum', 'bone'] },
+  { name: 'Ligaments', skin: 0.1, bone: 0.35, show: ['flavum', 'capsule', 'cartilage', 'sac', 'roots', 'ganglia', 'discs', 'bone'] },
   { name: 'Foramen', skin: 0.1, bone: 0.35, show: ['fat', 'veinF', 'cartilage', 'flavum', 'sac', 'roots', 'ganglia', 'arteries', 'veins', 'discs', 'bone'] },
   { name: 'Bones', skin: 0.22, show: ['bone'] },
 ];
@@ -24,7 +24,6 @@ const MATS = {
   psoas: { color: 0xa2443b, roughness: 0.75 },
   gluteal: { color: 0x8f3630, roughness: 0.8 },
   fascia: { color: 0xe8e3d6, roughness: 0.35, metalness: 0.05 },
-  ligament: { color: 0xf4f1e6, roughness: 0.4 },
   // fine parts, L3-4 to L5-S1 (data/fine.json, made by tools/fine_parts.py)
   flavum: { color: 0xe6c34a, roughness: 0.5 },
   capsule: { color: 0xd8e4ea, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false },
@@ -54,6 +53,7 @@ export class SoftTissue {
       this.patient.add(m);
     };
     await Promise.all(Object.entries(soft.files).map(async ([name, file]) => {
+      if (name === 'ligament') return;     // sacrococcygeal ligament: broken chips on this CT, not drawn (the needle still feels it)
       try { add(name, meshGeometry(await fetchBin(`data/${file}`))); } catch (e) { console.warn('soft tissue', name, e.message); }
     }));
     // nerve roots: a tube along each root, thicker at the dorsal root ganglion
@@ -109,7 +109,8 @@ export class SoftTissue {
     if (S && this.parts.veins) {
       const g = new THREE.Group();
       g.add(this.parts.veins);
-      for (const pts of S.veins) {
+      for (const line of S.veins) {
+        const pts = line.filter((p) => p[2] > S.hiatus_apex[2]);   // lower down they came out through thin bone and gaps (blue crumbs)
         if (pts.length < 2) continue;
         const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
         g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 6, 0.9, 6, false), this.parts.veins.material));

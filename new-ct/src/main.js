@@ -133,7 +133,7 @@ function drawImage(size, step, cv, title = '') {
     drr.setNeedle({ segments, hub, hubEnd, radius: needle.radius }, 2 * carm.detR * 1000 * carm.SOD / carm.SID / size);
   } else drr.setNeedle(null);
   const sums = drr.render(volFrame(), size, step);
-  const img = toImage(sums, size, { flip: carm.flip, k: state.k });
+  const img = toImage(sums, size, { flip: carm.flip, k: state.k, shaft: drr.shaft });
   off.width = size; off.height = size;
   off.getContext('2d').putImageData(img, 0, 0);
   fctx.imageSmoothingEnabled = true;

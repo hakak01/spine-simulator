@@ -48,6 +48,20 @@ float cylChord(vec3 ro, vec3 rd, vec3 a, vec3 b, float r) {
   return max(0.0, t1 - t0);
 }
 
+// steel shaft: mean of 8 rays spread over 1.5 pixels, so its edge is smooth (no steps)
+const vec2 SPREAD[8] = vec2[8](vec2(1, -3), vec2(-1, 3), vec2(5, 1), vec2(-3, -5), vec2(-5, 5), vec2(-7, -1), vec2(3, 7), vec2(7, -7));
+float shaftPath(vec2 q, vec2 px) {
+  float sum = 0.0;
+  for (int j = 0; j < 8; j++) {
+    vec2 s = q + SPREAD[j] * px * 1.5 / 16.0;
+    vec3 rd = normalize(detC + detU * s.x + detV * s.y - src);
+    float st = 0.0;
+    for (int i = 0; i < NSEG; i++) { if (i >= nSegs) break; st += cylChord(src, rd, nA[i], nB[i], nR); }
+    sum += min(st * nMu, 170.0);
+  }
+  return sum / 8.0;
+}
+
 // relative linear attenuation (water = 1) at an effective energy of ~55 keV
 float muOf(float v) {
   float hu = v * 2550.0 - 1000.0;
@@ -70,7 +84,7 @@ void main() {
   vec3 tmin = min(t0, t1), tmax = max(t0, t1);
   float tn = max(max(max(tmin.x, tmin.y), tmin.z), 0.0);
   float tf = min(min(tmax.x, tmax.y), tmax.z);
-  float sum = 0.0;
+  float sum = 0.0, shaft = 0.0;
   if (tf > tn) {
     int n = int((tf - tn) / stepMM);
     vec3 p = src + d * (tn + 0.5 * stepMM);
@@ -106,13 +120,11 @@ void main() {
   }
   if (mOn > 0.5) sum += min(cylChord(src, d, mA, mB, 1.0) * 90.0, 200.0);
   if (nOn > 0.5) {
-    float st = 0.0;
-    for (int i = 0; i < NSEG; i++) { if (i >= nSegs) break; st += cylChord(src, d, nA[i], nB[i], nR); }
-    sum += min(st * nMu, 170.0);                                    // steel shaft
+    shaft = shaftPath(q, 2.0 * vec2(dFdx(vUv.x), dFdy(vUv.y)));      // kept apart (alpha): no edge enhancement on it
     // hollow plastic hub: a faint ring round the shaft when looking down the needle, about 10 % darker, as measured in a real picture (SPEC.md 11, no. 6)
     sum += (cylChord(src, d, nHub, nHubEnd, 3.2) - cylChord(src, d, nHub, nHubEnd, 2.4)) * 0.38;
   }
-  outColor = pack(sum);  // water-equivalent path length, mm
+  outColor = vec4(pack(sum).rgb, shaft / 170.0);  // water-equivalent path length, mm
 }`;
 
 export class DRR {
@@ -189,7 +201,8 @@ export class DRR {
     u.cDims.value.set(...k.dims);
   }
 
-  // frame: {src, detC, detU, detV} in volume mm. Returns Float32Array of path sums (row 0 = bottom).
+  // frame: {src, detC, detU, detV} in volume mm. Returns Float32Array of path sums (row 0 = bottom), without
+  // the steel needle shaft: that is in this.shaft, for toImage.
   render(frame, size, stepMM) {
     const u = this.mat.uniforms;
     u.src.value.copy(frame.src); u.detC.value.copy(frame.detC);
@@ -204,9 +217,10 @@ export class DRR {
     r.readRenderTargetPixels(rt, 0, 0, size, size, px);
     r.setRenderTarget(prevTarget);
     r.xr.enabled = prevXR;
-    const out = new Float32Array(size * size);
+    const out = new Float32Array(size * size), shaft = this.shaft = new Float32Array(size * size);
     for (let i = 0, j = 0; i < out.length; i++, j += 4) {
       out[i] = (px[j] / 255 + px[j + 1] / 65025 + px[j + 2] / 16581375) * 2000;
+      shaft[i] = px[j + 3] / 255 * 170;
     }
     return out;
   }
@@ -242,7 +256,7 @@ function randn() { // fast gaussian-ish noise
 
 // Turn path sums into a fluoroscopy picture. Dense (bone, metal, contrast) = dark.
 export function toImage(sums, size, opts = {}) {
-  const { flip = false, noise = 1, k = 0.012 } = opts;
+  const { flip = false, noise = 1, k = 0.012, shaft = null } = opts;
   // auto brightness (like a C-arm's ABC): exposure set by the centre of the field,
   // then a fixed, physical contrast: brightness ~ transmitted X-ray intensity.
   const vals = [];
@@ -266,7 +280,8 @@ export function toImage(sums, size, opts = {}) {
       const dx = (x - c) / c, dy = (y - c) / c, r2 = dx * dx + dy * dy;
       const o = ((size - 1 - y) * size + x) * 4; // canvas row 0 = top
       if (r2 > 1) { d[o] = d[o + 1] = d[o + 2] = 0; d[o + 3] = 255; continue; }
-      const s = sums[i] + 0.9 * (sums[i] - blur[i]);       // edge enhancement
+      let s = sums[i] + 0.9 * (sums[i] - blur[i]);         // edge enhancement
+      if (shaft) s += 1.8 * shaft[i];                       // needle: as dark as before, but no white border
       let v = 0.58 * Math.exp(-K * (s - ref));             // dense = dark, air = white
       v = Math.min(1, v) * 0.96 + 0.03;
       v += noise * randn() * (0.012 + 0.025 * (1 - v));     // quantum mottle, more where dose is low
