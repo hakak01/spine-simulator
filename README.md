@@ -1,5 +1,9 @@
 # Spine Injection Simulator
 
+**Open it:**
+- [Live simulator](https://hakak01.github.io/spine-simulator/)
+- [TEST - new CT](https://hakak01.github.io/spine-simulator/new-ct/) (test copy with the new bones, nerves and ligaments)
+
 Practice fluoroscopy-guided spinal injections on a real CT scan, in a phone browser or on a Meta Quest 3 (VR).
 
 **Status:** C-arm, needle and contrast injection work. Now adding the TFESI trainer features one at a time.
