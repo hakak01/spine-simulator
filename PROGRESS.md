@@ -7,7 +7,7 @@
 - MR on the test page (26 Dec 2026, `new-ct/` only, online on main): LAYERS page, a button per layer, table under the patient, C-arm that he can hold and move (`new-ct/src/mr/carmgrab.js`). C-ARM and TABLE on/off buttons. 90 emulated Quest checks pass. Not yet tested by the user.
 - MR cardboard box (26 Dec 2026, `new-ct/` only): the 3-sticker block calibration is used for the box; the skin shows on the box top by itself after it, and clears away while stickers are touched. The virtual needle always lies on the real rod (emulator: 0.09 mm, 0.02 degrees off). Not yet tested by the user.
 - MR parts A and B of his notes (`new-ct/`, online): live X-ray from the start, faint hub, 2 VIEWS, one panel. He uses it (26 Dec). MR sticky needle (26 Dec 2026, `new-ct/` only, online on main; SPEC.md section 11 item 9): the tip sticks where it touches the skin, no button = only the angle, TRIGGER = push in, GRIP = slide / pull back / lift off, contrast on A. Stronger tremor smoothing. C-arm model gone while the needle is at the patient. "Controller not seen" only after 1 s and only when the tip must move. Emulator checks pass. Not yet tested by the user.
-- `tests/look` (26 Dec 2026): 5 fixed pictures (front, side, close-up, X-ray AP and lateral), compared with the last commit. Fixed in `new-ct/` the same day (on the branch, not yet online): white chips and blue crumbs on the sacrum, white border and steps of the needle on the X-ray. Checked from 8 sides, AP / lateral / LIVE.
+- `tests/look` (26 Dec 2026): 5 fixed pictures (front, side, close-up, X-ray AP and lateral), compared with the last commit. Fixed in `new-ct/` the same day (online on main): white chips and blue crumbs on the sacrum, white border and steps of the needle on the X-ray. Checked from 8 sides, AP / lateral / LIVE.
 
 ## Decisions
 - MR: a needle touches down only when the rod tip was first seen outside the skin, or under 1 mm in (`entryGate`). NEW NEEDLE or a patient shift needs the rod out first.
@@ -25,6 +25,6 @@
 - Seen with `tests/look` on `new-ct/`, to be chosen by him: hole in the skin at both hips and open ends; belly skin sinks through the table; ring lines on the skin; sacral nerves end like cut pipes, small arteries like bent wire; the C is not joined to the detector.
 
 ## Next step
-- Ask him: put the sacrum and needle fix online (merge into main)? Then he looks at it on the phone. Next fault from the list above: his choice.
+- He looks at the sacrum and the needle on the AP X-ray on `new-ct/`. Next fault from the list above: his choice.
 - He tests on `new-ct/`: touch, tilt, GRIP slide, TRIGGER push, GRIP out. Still shaking? Too slow? (numbers `STEADY`, `MOVING` in `new-ct/src/mr/config.js`). Message gone? C-arm out of the way?
 - Still to test by him on `new-ct/`: sharper X-ray, views Ligaments and Foramen, L3-L5 injections, cardboard box. Then ask if the live version gets MR too. Then New CT Step 5: TFESI safety structures.
